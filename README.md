@@ -1,5 +1,5 @@
 <div align="center">
-<img src="fastlane/metadata/android/en-US/images/icon.png" width="160" height="160" style="display: block; margin: 0 auto"/>
+<img src="assets/melody_logo.png" width="150" alt="Melody Logo" style="display: block; margin: 0 auto"/>
 <h1>Melody</h1>
 <p>A Spotify-styled Android music client that fuses Spotify personalization and YouTube Music streaming</p>
 
@@ -64,7 +64,7 @@
 <a href="https://github.com/amorish/Melody/releases"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="82"></a>
 </div>
 
-> **First time here?** Open the [Releases page](https://github.com/amorish/Melody/releases), download the latest APK (`Meld.apk` / `Metrolist-with-Google-Cast.apk`), and install it on your Android device (you may need to allow installation from unknown sources in your device settings).
+> **First time here?** Open the [Releases page](https://github.com/amorish/Melody/releases), download the latest **`Melody.apk`** file, and install it on your Android device (you may need to allow installation from unknown sources in your device settings).
 
 ## How the Integrations Work
 
