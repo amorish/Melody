@@ -118,6 +118,7 @@ import com.metrolist.music.LocalDatabase
 import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.constants.AiProviderKey
 import com.metrolist.music.constants.AiSystemPromptKey
 import com.metrolist.music.constants.DarkModeKey
@@ -239,7 +240,7 @@ fun OriginalLyrics(
         defaultValue = PlayerBackgroundStyle.DEFAULT,
     )
 
-    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.AUTO)
+    val darkTheme by rememberEnumPreference(DarkModeKey, defaultValue = DarkMode.ON)
     val isSystemInDarkTheme = isSystemInDarkTheme()
     val useDarkTheme =
         remember(darkTheme, isSystemInDarkTheme) {
@@ -697,9 +698,9 @@ fun OriginalLyrics(
                     Card(
                         colors =
                             CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                                containerColor = SpotifyColors.SurfaceElevated,
                             ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                     ) {
                         Row(
@@ -710,12 +711,12 @@ fun OriginalLyrics(
                             androidx.compose.material3.CircularProgressIndicator(
                                 modifier = Modifier.size(16.dp),
                                 strokeWidth = 2.dp,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = SpotifyColors.Green,
                             )
                             Text(
                                 text = stringResource(R.string.ai_translating_lyrics),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = SpotifyColors.TextPrimary,
                             )
                         }
                     }
@@ -725,9 +726,9 @@ fun OriginalLyrics(
                     Card(
                         colors =
                             CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
+                                containerColor = SpotifyColors.Error.copy(alpha = 0.2f),
                             ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                     ) {
                         Row(
@@ -738,13 +739,13 @@ fun OriginalLyrics(
                             Icon(
                                 painter = painterResource(R.drawable.error),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onErrorContainer,
+                                tint = SpotifyColors.Error,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = status.message,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onErrorContainer,
+                                color = SpotifyColors.TextPrimary,
                             )
                         }
                     }
@@ -754,9 +755,9 @@ fun OriginalLyrics(
                     Card(
                         colors =
                             CardDefaults.cardColors(
-                                containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                                containerColor = SpotifyColors.SurfaceElevated,
                             ),
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(12.dp),
                         elevation = CardDefaults.cardElevation(defaultElevation = 4.dp),
                     ) {
                         Row(
@@ -767,13 +768,13 @@ fun OriginalLyrics(
                             Icon(
                                 painter = painterResource(R.drawable.check),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                tint = SpotifyColors.Green,
                                 modifier = Modifier.size(16.dp),
                             )
                             Text(
                                 text = stringResource(R.string.ai_lyrics_translated),
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                color = SpotifyColors.TextPrimary,
                             )
                         }
                     }
@@ -1980,7 +1981,8 @@ fun OriginalLyrics(
 
             BasicAlertDialog(onDismissRequest = { showColorPickerDialog = false }) {
                 Card(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = CardDefaults.cardColors(containerColor = SpotifyColors.SurfaceCard),
                     modifier =
                         Modifier
                             .fillMaxWidth()

@@ -11,6 +11,7 @@ import android.content.Context
 import android.widget.Toast
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -61,6 +62,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
@@ -110,7 +112,11 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.NavigationTitle
 import com.metrolist.music.ui.component.SongListItem
 import com.metrolist.music.ui.component.YouTubeGridItem
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.FloatingActionButtonDefaults
 import com.metrolist.music.ui.component.YouTubeListItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.component.shimmer.ButtonPlaceholder
 import com.metrolist.music.ui.component.shimmer.ListItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
@@ -375,34 +381,34 @@ fun ArtistScreen(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    // Subscribe Button
+                                    // Follow / Following Pill Button (Spotify style)
                                     OutlinedButton(
                                         onClick = {
                                             viewModel.toggleChannelSubscription()
                                         },
                                         colors =
                                             ButtonDefaults.outlinedButtonColors(
-                                                containerColor =
-                                                    if (isChannelSubscribed) {
-                                                        MaterialTheme.colorScheme.surface
-                                                    } else {
-                                                        Color.Transparent
-                                                    },
+                                                containerColor = Color.Transparent,
                                             ),
-                                        shape = RoundedCornerShape(50),
-                                        modifier = Modifier.height(40.dp),
+                                        border = BorderStroke(
+                                            1.dp,
+                                            if (isChannelSubscribed) SpotifyColors.Green else SpotifyColors.Outline,
+                                        ),
+                                        shape = CircleShape,
+                                        modifier = Modifier.height(36.dp),
                                     ) {
                                         Text(
-                                            text = stringResource(if (isChannelSubscribed) R.string.subscribed else R.string.subscribe),
-                                            fontSize = 14.sp,
-                                            color = if (!isChannelSubscribed) MaterialTheme.colorScheme.error else LocalContentColor.current,
+                                            text = stringResource(if (isChannelSubscribed) R.string.following else R.string.follow),
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = if (isChannelSubscribed) SpotifyColors.Green else Color.White,
                                         )
                                     }
 
                                     Spacer(modifier = Modifier.weight(1f))
 
                                     Row(
-                                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                     ) {
                                         // Radio Button
@@ -412,43 +418,44 @@ fun ArtistScreen(
                                                     onClick = {
                                                         playerConnection.playQueue(YouTubeQueue(radioEndpoint))
                                                     },
-                                                    shape = RoundedCornerShape(50),
-                                                    modifier = Modifier.height(40.dp),
+                                                    border = BorderStroke(1.dp, SpotifyColors.Outline),
+                                                    shape = CircleShape,
+                                                    modifier = Modifier.height(36.dp),
                                                 ) {
                                                     Icon(
                                                         painter = painterResource(R.drawable.radio),
                                                         contentDescription = null,
-                                                        modifier = Modifier.size(20.dp),
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(18.dp),
                                                     )
-                                                    Spacer(modifier = Modifier.width(8.dp))
+                                                    Spacer(modifier = Modifier.width(6.dp))
                                                     Text(
                                                         text = stringResource(R.string.radio),
-                                                        fontSize = 14.sp,
+                                                        fontSize = 13.sp,
+                                                        color = Color.White,
                                                     )
                                                 }
                                             }
                                         }
 
-                                        // Shuffle Button
+                                        // Shuffle Play Button (Spotify Green circle)
                                         if (!showLocal && !isGuest) {
                                             artistPage?.artist?.shuffleEndpoint?.let { shuffleEndpoint ->
-                                                IconButton(
-                                                    onClick = {
-                                                        playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
-                                                    },
-                                                    modifier =
-                                                        Modifier
-                                                            .size(48.dp)
-                                                            .background(
-                                                                MaterialTheme.colorScheme.primary,
-                                                                RoundedCornerShape(24.dp),
-                                                            ),
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .clip(CircleShape)
+                                                        .background(SpotifyColors.Green)
+                                                        .clickable {
+                                                            playerConnection.playQueue(YouTubeQueue(shuffleEndpoint))
+                                                        },
                                                 ) {
                                                     Icon(
                                                         painter = painterResource(R.drawable.shuffle),
                                                         contentDescription = "Shuffle",
-                                                        tint = MaterialTheme.colorScheme.onPrimary,
-                                                        modifier = Modifier.size(20.dp),
+                                                        tint = Color.Black,
+                                                        modifier = Modifier.size(22.dp),
                                                     )
                                                 }
                                             }
@@ -990,6 +997,10 @@ fun ArtistScreen(
                 if (showLocalFab) {
                     androidx.compose.material3.SmallFloatingActionButton(
                         modifier = Modifier.padding(16.dp).offset(x = (-4).dp), // Align center with standard FAB (56dp vs 48dp)
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.Green,
+                        contentColor = Color.Black,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         onClick = onPlayAllClick,
                     ) {
                         Icon(
@@ -1000,6 +1011,10 @@ fun ArtistScreen(
                 } else {
                     androidx.compose.material3.FloatingActionButton(
                         modifier = Modifier.padding(16.dp),
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.Green,
+                        contentColor = Color.Black,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         onClick = onPlayAllClick,
                     ) {
                         Icon(

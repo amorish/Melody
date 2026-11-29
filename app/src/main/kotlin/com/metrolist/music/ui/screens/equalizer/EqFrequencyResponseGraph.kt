@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrolist.music.eq.data.FilterType
 import com.metrolist.music.eq.data.ParametricEQBand
+import com.metrolist.music.ui.theme.SpotifyColors
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -62,7 +63,7 @@ fun EqFrequencyResponseGraph(
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
-    val surfaceColor = MaterialTheme.colorScheme.surfaceContainer
+    val surfaceColor = SpotifyColors.SurfaceCard
     val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f)
     val labelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
     val curveColor = MaterialTheme.colorScheme.primary

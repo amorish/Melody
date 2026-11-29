@@ -68,6 +68,7 @@ import com.metrolist.music.ui.component.InfoLabel
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
 import com.metrolist.music.ui.component.TextFieldDialog
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.Updater
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.AccountSettingsViewModel
@@ -108,7 +109,7 @@ fun AccountSettings(
 
     Column(
         modifier = Modifier
-            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .background(SpotifyColors.SurfaceCard)
             .padding(16.dp)
             .verticalScroll(rememberScrollState())
     ) {
@@ -284,8 +285,8 @@ fun AccountSettings(
                                     showLogoutDialog = true
                                 },
                                 colors = ButtonDefaults.outlinedButtonColors(
-                                    containerColor = MaterialTheme.colorScheme.surfaceContainer,
-                                    contentColor = MaterialTheme.colorScheme.onSurface
+                                    containerColor = SpotifyColors.SurfaceElevated,
+                                    contentColor = SpotifyColors.TextPrimary
                                 )
                             ) {
                                 Text(stringResource(R.string.action_logout))

@@ -8,6 +8,7 @@ package com.metrolist.music.ui.screens.playlist
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -62,12 +63,15 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,13 +87,18 @@ import com.metrolist.music.constants.SpotifyPlaylistSortTypeKey
 import com.metrolist.music.constants.SpotifySortType
 import com.metrolist.music.constants.ThumbnailCornerRadius
 import com.metrolist.music.playback.queues.SpotifyPlaylistQueue
+import coil3.compose.AsyncImage
 import com.metrolist.music.ui.component.DraggableScrollbar
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
+import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
@@ -278,55 +287,85 @@ fun SpotifyPlaylistScreen(
         ) {
             // Playlist header
             item(key = "header") {
+                val thumbnailUrl = playlist?.images?.firstOrNull()?.url
+                val headerTint = rememberSpotifyHeaderColor(thumbnailUrl)
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .background(spotifyHeaderGradient(headerTint))
+                        .padding(top = 8.dp, bottom = 8.dp),
                 ) {
+                    if (thumbnailUrl != null) {
+                        Box(
+                            modifier = Modifier.fillMaxWidth(),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            AsyncImage(
+                                model = thumbnailUrl,
+                                contentDescription = playlist?.name,
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier
+                                    .size(220.dp)
+                                    .clip(RoundedCornerShape(4.dp)),
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(16.dp))
+                    }
+
                     Text(
                         text = playlist?.name ?: "",
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Color.White,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = playlist?.owner?.displayName ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val ownerName = playlist?.owner?.displayName
+                    if (!ownerName.isNullOrBlank()) {
+                        Text(
+                            text = ownerName,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                    }
                     Text(
                         text = pluralStringResource(R.plurals.n_song, tracks.size, tracks.size),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SpotifyColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
                     if (!isLoading && tracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row {
-                            // Play all button
-                            androidx.compose.material3.Button(
-                                onClick = {
-                    playerConnection.playQueue(
-                        SpotifyPlaylistQueue(
-                            playlistId = viewModel.playlistId,
-                            initialTracks = sortedItems.mapNotNull { it.track },
-                            startIndex = 0,
-                            mapper = viewModel.mapper,
-                        )
-                    )
-                                },
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.play),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SpotifyDetailActionRow(
+                            onPlayClick = {
+                                playerConnection.playQueue(
+                                    SpotifyPlaylistQueue(
+                                        playlistId = viewModel.playlistId,
+                                        initialTracks = sortedItems.mapNotNull { it.track },
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                    )
                                 )
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text(stringResource(R.string.play))
-                            }
-                        }
+                            },
+                            onShuffleClick = {
+                                playerConnection.playQueue(
+                                    SpotifyPlaylistQueue(
+                                        playlistId = viewModel.playlistId,
+                                        initialTracks = sortedItems.mapNotNull { it.track }.shuffled(),
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                    )
+                                )
+                            },
+                        )
                     }
                 }
             }

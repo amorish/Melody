@@ -97,6 +97,7 @@ import com.metrolist.music.listentogether.SuggestionReceivedPayload
 import com.metrolist.music.listentogether.UserInfo
 import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.IconButton
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.rememberPreference
 import kotlinx.coroutines.launch
@@ -481,13 +482,13 @@ private fun HeaderSection(isInRoom: Boolean = false) {
                 Modifier
                     .size(80.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.group_outlined),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                tint = SpotifyColors.Green,
                 modifier = Modifier.size(48.dp),
             )
         }
@@ -526,15 +527,15 @@ private fun ConnectionStatusCard(
                             stiffness = Spring.StiffnessLow,
                         ),
                 ),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
                 containerColor =
                     when (connectionState) {
-                        ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primaryContainer
-                        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> MaterialTheme.colorScheme.secondaryContainer
-                        ConnectionState.ERROR -> MaterialTheme.colorScheme.errorContainer
-                        ConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.surfaceContainerHigh
+                        ConnectionState.CONNECTED -> SpotifyColors.Green.copy(alpha = 0.16f)
+                        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> SpotifyColors.SurfaceElevated
+                        ConnectionState.ERROR -> SpotifyColors.Error.copy(alpha = 0.16f)
+                        ConnectionState.DISCONNECTED -> SpotifyColors.SurfaceCard
                     },
             ),
     ) {
@@ -555,10 +556,10 @@ private fun ConnectionStatusCard(
                             .background(
                                 color =
                                     when (connectionState) {
-                                        ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
-                                        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> MaterialTheme.colorScheme.tertiary
-                                        ConnectionState.ERROR -> MaterialTheme.colorScheme.error
-                                        ConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.outline
+                                        ConnectionState.CONNECTED -> SpotifyColors.Green
+                                        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> SpotifyColors.TextPrimary
+                                        ConnectionState.ERROR -> SpotifyColors.Error
+                                        ConnectionState.DISCONNECTED -> SpotifyColors.Outline
                                     },
                             ),
                 )
@@ -576,10 +577,10 @@ private fun ConnectionStatusCard(
                     fontWeight = FontWeight.Bold,
                     color =
                         when (connectionState) {
-                            ConnectionState.CONNECTED -> MaterialTheme.colorScheme.primary
-                            ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> MaterialTheme.colorScheme.tertiary
-                            ConnectionState.ERROR -> MaterialTheme.colorScheme.error
-                            ConnectionState.DISCONNECTED -> MaterialTheme.colorScheme.onSurfaceVariant
+                            ConnectionState.CONNECTED -> SpotifyColors.Green
+                            ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> SpotifyColors.TextPrimary
+                            ConnectionState.ERROR -> SpotifyColors.Error
+                            ConnectionState.DISCONNECTED -> SpotifyColors.TextSecondary
                         },
                 )
             }
@@ -591,7 +592,8 @@ private fun ConnectionStatusCard(
                         Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(8.dp)),
-                    color = MaterialTheme.colorScheme.primary,
+                    color = SpotifyColors.Green,
+                    trackColor = SpotifyColors.SurfaceHigh,
                 )
             }
 
@@ -652,10 +654,10 @@ private fun RoomStatusCard(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Column(
@@ -754,10 +756,10 @@ private fun ConnectedUsersSection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Column(
@@ -767,7 +769,7 @@ private fun ConnectedUsersSection(
                 text = "${stringResource(R.string.connected_users)} (${users.size})",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = SpotifyColors.TextPrimary,
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -900,10 +902,10 @@ private fun PendingJoinRequestsSection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Column(
@@ -913,7 +915,7 @@ private fun PendingJoinRequestsSection(
                 text = stringResource(R.string.listen_together_join_requests),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = SpotifyColors.TextPrimary,
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -979,10 +981,10 @@ private fun PendingSuggestionsSection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Column(
@@ -992,7 +994,7 @@ private fun PendingSuggestionsSection(
                 text = stringResource(R.string.pending_suggestions),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.primary,
+                color = SpotifyColors.TextPrimary,
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -1066,10 +1068,10 @@ private fun JoinCreateRoomSection(
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(24.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Column(
@@ -1101,13 +1103,13 @@ private fun JoinCreateRoomSection(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors =
                     OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = SpotifyColors.TextPrimary,
+                        unfocusedBorderColor = SpotifyColors.Outline,
+                        focusedContainerColor = SpotifyColors.SurfaceElevated,
+                        unfocusedContainerColor = SpotifyColors.SurfaceElevated,
                     ),
                 modifier =
                     Modifier
@@ -1136,13 +1138,13 @@ private fun JoinCreateRoomSection(
                     }
                 },
                 singleLine = true,
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(8.dp),
                 colors =
                     OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = MaterialTheme.colorScheme.primary,
-                        unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f),
-                        focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                        unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        focusedBorderColor = SpotifyColors.TextPrimary,
+                        unfocusedBorderColor = SpotifyColors.Outline,
+                        focusedContainerColor = SpotifyColors.SurfaceElevated,
+                        unfocusedContainerColor = SpotifyColors.SurfaceElevated,
                     ),
                 modifier =
                     Modifier
@@ -1160,7 +1162,7 @@ private fun JoinCreateRoomSection(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = SpotifyColors.Green.copy(alpha = 0.16f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1173,13 +1175,13 @@ private fun JoinCreateRoomSection(
                         CircularProgressIndicator(
                             modifier = Modifier.size(20.dp),
                             strokeWidth = 2.dp,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = SpotifyColors.Green,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = waitingForApprovalText,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            color = SpotifyColors.TextPrimary,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                         )
@@ -1196,7 +1198,7 @@ private fun JoinCreateRoomSection(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = SpotifyColors.Error.copy(alpha = 0.16f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1210,13 +1212,13 @@ private fun JoinCreateRoomSection(
                             painterResource(R.drawable.error),
                             contentDescription = null,
                             modifier = Modifier.size(20.dp),
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            tint = SpotifyColors.Error,
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
                             text = joinErrorMessage ?: "",
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = SpotifyColors.TextPrimary,
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                         )
@@ -1282,10 +1284,10 @@ private fun SettingsLinkCard(onClick: () -> Unit) {
             Modifier
                 .fillMaxWidth()
                 .clickable(onClick = onClick),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(12.dp),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
     ) {
         Row(
@@ -1367,7 +1369,7 @@ private fun UserActionDialog(
                         .fillMaxWidth()
                         .clickable(onClick = onKick),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.errorContainer,
+                color = SpotifyColors.Error.copy(alpha = 0.16f),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1376,7 +1378,7 @@ private fun UserActionDialog(
                     Icon(
                         painter = painterResource(R.drawable.close),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.error,
+                        tint = SpotifyColors.Error,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.width(16.dp))
@@ -1385,7 +1387,7 @@ private fun UserActionDialog(
                             text = stringResource(R.string.kick_user),
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.error,
+                            color = SpotifyColors.Error,
                         )
                         Text(
                             text = stringResource(R.string.kick_user_desc),
@@ -1403,7 +1405,7 @@ private fun UserActionDialog(
                         .fillMaxWidth()
                         .clickable(onClick = onPermanentKick),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = SpotifyColors.SurfaceElevated,
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1438,7 +1440,7 @@ private fun UserActionDialog(
                         .fillMaxWidth()
                         .clickable(onClick = onTransferOwnership),
                 shape = RoundedCornerShape(12.dp),
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = SpotifyColors.Green.copy(alpha = 0.16f),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -1447,7 +1449,7 @@ private fun UserActionDialog(
                     Icon(
                         painter = painterResource(R.drawable.crown),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
+                        tint = SpotifyColors.Green,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(modifier = Modifier.width(16.dp))

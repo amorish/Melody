@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -83,6 +84,7 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.PlaylistGridItem
 import com.metrolist.music.ui.component.PlaylistListItem
 import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.component.SpotifyFolderGridItem
 import com.metrolist.music.ui.component.SpotifyFolderListItem
 import com.metrolist.music.extensions.matchesNormalizedQuery
@@ -501,8 +503,9 @@ fun LibraryPlaylistsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    containerColor = SpotifyColors.SurfaceElevated,
                                 ),
                             ) {
                                 Row(
@@ -514,13 +517,13 @@ fun LibraryPlaylistsScreen(
                                     Icon(
                                         painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        tint = SpotifyColors.Green,
                                     )
                                     Spacer(modifier = Modifier.padding(horizontal = 8.dp))
                                     Text(
                                         text = stringResource(R.string.spotify_session_expired),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        color = SpotifyColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     androidx.compose.material3.TextButton(
@@ -530,7 +533,7 @@ fun LibraryPlaylistsScreen(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.spotify_relogin),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = SpotifyColors.Green,
                                         )
                                     }
                                 }
@@ -545,8 +548,9 @@ fun LibraryPlaylistsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    containerColor = SpotifyColors.SurfaceElevated,
                                 ),
                             ) {
                                 Row(
@@ -558,13 +562,13 @@ fun LibraryPlaylistsScreen(
                                     Icon(
                                         painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        tint = SpotifyColors.Green,
                                     )
                                     Spacer(modifier = Modifier.padding(horizontal = 8.dp))
                                     Text(
                                         text = stringResource(R.string.spotify_playlists_load_error),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        color = SpotifyColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     androidx.compose.material3.TextButton(
@@ -572,7 +576,7 @@ fun LibraryPlaylistsScreen(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.retry),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = SpotifyColors.Green,
                                         )
                                     }
                                 }
@@ -772,8 +776,9 @@ fun LibraryPlaylistsScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    containerColor = SpotifyColors.SurfaceElevated,
                                 ),
                             ) {
                                 Row(
@@ -785,13 +790,13 @@ fun LibraryPlaylistsScreen(
                                     Icon(
                                         painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        tint = SpotifyColors.Green,
                                     )
                                     Spacer(modifier = Modifier.padding(horizontal = 8.dp))
                                     Text(
                                         text = stringResource(R.string.spotify_playlists_load_error),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        color = SpotifyColors.TextPrimary,
                                         modifier = Modifier.weight(1f),
                                     )
                                     androidx.compose.material3.TextButton(
@@ -799,7 +804,7 @@ fun LibraryPlaylistsScreen(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.retry),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = SpotifyColors.Green,
                                         )
                                     }
                                 }

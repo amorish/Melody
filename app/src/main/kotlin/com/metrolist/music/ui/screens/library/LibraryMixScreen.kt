@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -93,6 +94,7 @@ import com.metrolist.music.ui.component.ArtistListItem
 import com.metrolist.music.ui.component.LibrarySearchEmptyPlaceholder
 import com.metrolist.music.ui.component.LibrarySearchHeader
 import com.metrolist.music.ui.component.LocalMenuState
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.component.PlaylistGridItem
 import com.metrolist.music.ui.component.PlaylistListItem
 import com.metrolist.music.ui.component.SongGridItem
@@ -578,8 +580,9 @@ fun LibraryMixScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    containerColor = SpotifyColors.SurfaceElevated,
                                 ),
                             ) {
                                 Row(
@@ -589,13 +592,13 @@ fun LibraryMixScreen(
                                     Icon(
                                         painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        tint = SpotifyColors.Green,
                                     )
                                     Spacer(modifier = Modifier.padding(horizontal = 8.dp))
                                     Text(
                                         text = stringResource(R.string.spotify_session_expired),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        color = SpotifyColors.TextPrimary,
                                     )
                                     Spacer(modifier = Modifier.weight(1f))
                                     TextButton(
@@ -605,7 +608,7 @@ fun LibraryMixScreen(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.spotify_relogin),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = SpotifyColors.Green,
                                         )
                                     }
                                 }
@@ -1042,8 +1045,9 @@ fun LibraryMixScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .padding(horizontal = 16.dp, vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
-                                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                                    containerColor = SpotifyColors.SurfaceElevated,
                                 ),
                             ) {
                                 Row(
@@ -1053,13 +1057,13 @@ fun LibraryMixScreen(
                                     Icon(
                                         painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                                        tint = SpotifyColors.Green,
                                     )
                                     Spacer(modifier = Modifier.padding(horizontal = 8.dp))
                                     Text(
                                         text = stringResource(R.string.spotify_session_expired),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = MaterialTheme.colorScheme.onErrorContainer,
+                                        color = SpotifyColors.TextPrimary,
                                     )
                                     Spacer(modifier = Modifier.weight(1f))
                                     TextButton(
@@ -1069,7 +1073,7 @@ fun LibraryMixScreen(
                                     ) {
                                         Text(
                                             text = stringResource(R.string.spotify_relogin),
-                                            color = MaterialTheme.colorScheme.onErrorContainer,
+                                            color = SpotifyColors.Green,
                                         )
                                     }
                                 }

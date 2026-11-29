@@ -76,6 +76,7 @@ import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.lyrics.LyricsTranslationHelper
 import com.metrolist.music.models.MediaMetadata
 import com.metrolist.music.ui.screens.settings.LyricsPosition
@@ -99,13 +100,13 @@ internal fun LyricsTranslationHeader(
         when (status) {
             is LyricsTranslationHelper.TranslationStatus.Translating -> {
                 TranslationCard(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = SpotifyColors.SurfaceElevated,
+                    contentColor = SpotifyColors.TextPrimary
                 ) {
                     androidx.compose.material3.CircularProgressIndicator(
                         modifier = Modifier.size(16.dp),
                         strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                        color = SpotifyColors.Green
                     )
                     Text(
                         text = stringResource(R.string.ai_translating_lyrics),
@@ -115,12 +116,13 @@ internal fun LyricsTranslationHeader(
             }
             is LyricsTranslationHelper.TranslationStatus.Error -> {
                 TranslationCard(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer
+                    containerColor = SpotifyColors.Error.copy(alpha = 0.2f),
+                    contentColor = SpotifyColors.TextPrimary
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.error),
                         contentDescription = null,
+                        tint = SpotifyColors.Error,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -131,12 +133,13 @@ internal fun LyricsTranslationHeader(
             }
             is LyricsTranslationHelper.TranslationStatus.Success -> {
                 TranslationCard(
-                    containerColor = MaterialTheme.colorScheme.tertiaryContainer,
-                    contentColor = MaterialTheme.colorScheme.onTertiaryContainer
+                    containerColor = SpotifyColors.SurfaceElevated,
+                    contentColor = SpotifyColors.TextPrimary
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.check),
                         contentDescription = null,
+                        tint = SpotifyColors.Green,
                         modifier = Modifier.size(16.dp)
                     )
                     Text(
@@ -340,7 +343,11 @@ internal fun LyricsColorPickerDialog(
     }
 
     BasicAlertDialog(onDismissRequest = onDismiss) {
-        Card(shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth().padding(20.dp)) {
+        Card(
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = SpotifyColors.SurfaceCard),
+            modifier = Modifier.fillMaxWidth().padding(20.dp)
+        ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.verticalScroll(rememberScrollState()).padding(20.dp)

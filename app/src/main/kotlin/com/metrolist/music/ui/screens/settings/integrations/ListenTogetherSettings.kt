@@ -92,6 +92,7 @@ import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.IntegrationCard
 import com.metrolist.music.ui.component.IntegrationCardItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.rememberPreference
 import kotlinx.coroutines.flow.collectLatest
@@ -646,14 +647,14 @@ private fun ServerChooserDialog(
                         Modifier
                             .fillMaxWidth()
                             .clickable { onSelect(server) },
-                    shape = RoundedCornerShape(16.dp),
+                    shape = RoundedCornerShape(12.dp),
                     colors =
                         CardDefaults.cardColors(
                             containerColor =
                                 if (isSelected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    SpotifyColors.SurfaceElevated
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant
+                                    SpotifyColors.SurfaceCard
                                 },
                         ),
                 ) {
@@ -687,7 +688,7 @@ private fun ServerChooserDialog(
                             Icon(
                                 painter = painterResource(R.drawable.done),
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary,
+                                tint = SpotifyColors.Green,
                             )
                         }
                     }
@@ -745,25 +746,25 @@ fun LogEntryItem(log: LogEntry) {
             )
             Spacer(modifier = Modifier.width(8.dp))
             Surface(
-                shape = RoundedCornerShape(8.dp),
+                shape = RoundedCornerShape(6.dp),
                 color =
                     when (log.level) {
-                        LogLevel.ERROR -> MaterialTheme.colorScheme.errorContainer
-                        LogLevel.WARNING -> Color(0xFFFFF3CD)
-                        LogLevel.DEBUG -> MaterialTheme.colorScheme.surfaceVariant
-                        LogLevel.INFO -> MaterialTheme.colorScheme.primaryContainer
+                        LogLevel.ERROR -> SpotifyColors.Error.copy(alpha = 0.2f)
+                        LogLevel.WARNING -> Color(0xFFFFB300).copy(alpha = 0.2f)
+                        LogLevel.DEBUG -> SpotifyColors.SurfaceElevated
+                        LogLevel.INFO -> SpotifyColors.Green.copy(alpha = 0.2f)
                     },
             ) {
                 Text(
                     text = log.level.name,
                     style = MaterialTheme.typography.labelSmall,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 1.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                     color =
                         when (log.level) {
-                            LogLevel.ERROR -> MaterialTheme.colorScheme.onErrorContainer
-                            LogLevel.WARNING -> Color(0xFF856404)
-                            LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
-                            LogLevel.INFO -> MaterialTheme.colorScheme.onPrimaryContainer
+                            LogLevel.ERROR -> SpotifyColors.Error
+                            LogLevel.WARNING -> Color(0xFFFFD54F)
+                            LogLevel.DEBUG -> SpotifyColors.TextSecondary
+                            LogLevel.INFO -> SpotifyColors.Green
                         },
                 )
             }

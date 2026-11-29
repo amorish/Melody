@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.viewmodels.ConvertedSongLog
 import com.metrolist.music.viewmodels.CsvImportState
 
@@ -118,11 +119,11 @@ fun CsvColumnMappingDialog(
                                                 .clip(RoundedCornerShape(4.dp))
                                                 .background(
                                                     when {
-                                                        rowIndex == 0 && hasHeader -> MaterialTheme.colorScheme.primaryContainer
-                                                        colIndex == artistColumnIndex -> MaterialTheme.colorScheme.tertiaryContainer
-                                                        colIndex == titleColumnIndex -> MaterialTheme.colorScheme.secondaryContainer
-                                                        colIndex == urlColumnIndex && urlColumnIndex >= 0 -> MaterialTheme.colorScheme.tertiaryContainer
-                                                        else -> MaterialTheme.colorScheme.background
+                                                        rowIndex == 0 && hasHeader -> SpotifyColors.Green.copy(alpha = 0.22f)
+                                                        colIndex == artistColumnIndex -> SpotifyColors.SurfaceElevated
+                                                        colIndex == titleColumnIndex -> SpotifyColors.SurfaceHigh
+                                                        colIndex == urlColumnIndex && urlColumnIndex >= 0 -> SpotifyColors.Green.copy(alpha = 0.14f)
+                                                        else -> SpotifyColors.Background
                                                     },
                                                 ).padding(6.dp),
                                     ) {

@@ -32,6 +32,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.res.painterResource
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
 
@@ -81,7 +82,7 @@ fun DraggableLyricsProviderList(
                         .fillMaxWidth()
                         .padding(vertical = 4.dp),
                     shape = RoundedCornerShape(8.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    color = SpotifyColors.SurfaceElevated,
                 ) {
                     Row(
                         modifier = Modifier

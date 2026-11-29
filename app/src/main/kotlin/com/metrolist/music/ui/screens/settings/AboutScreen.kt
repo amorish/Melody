@@ -30,10 +30,8 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
@@ -77,6 +75,7 @@ import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -110,14 +109,13 @@ private val upstreamLeadDeveloper = Contributor(
     name = "Mo Agamy",
     roleRes = R.string.credits_lead_developer,
     githubHandle = "mostafaalagamy",
-    polygon = MaterialShapes.Cookie9Sided,
     favoriteSongVideoId = "Mh2JWGWvy_Y"
 )
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 private val upstreamCollaborators = listOf(
-    Contributor(name = "Adriel O'Connel", roleRes = R.string.credits_collaborator, githubHandle = "adrielGGmotion", polygon = MaterialShapes.Cookie4Sided, favoriteSongVideoId = "m2zUrruKjDQ"),
-    Contributor(name = "Nyx", roleRes = R.string.credits_collaborator, githubHandle = "nyxiereal", polygon = MaterialShapes.Cookie12Sided, favoriteSongVideoId = "zselaN6zPXw"),
+    Contributor(name = "Adriel O'Connel", roleRes = R.string.credits_collaborator, githubHandle = "adrielGGmotion", favoriteSongVideoId = "m2zUrruKjDQ"),
+    Contributor(name = "Nyx", roleRes = R.string.credits_collaborator, githubHandle = "nyxiereal", favoriteSongVideoId = "zselaN6zPXw"),
 )
 
 private val communityLinks = listOf(
@@ -159,8 +157,8 @@ private fun handleEasterEggClick(
 private fun SectionHeader(title: String) {
     Text(
         text = title,
-        style = MaterialTheme.typography.labelLarge,
-        color = MaterialTheme.colorScheme.primary,
+        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+        color = Color.White,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
@@ -184,8 +182,8 @@ private fun ContributorAvatar(
         enabled = onClick != null,
         modifier = modifier.size(sizeDp.dp),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerHighest,
-        tonalElevation = 4.dp,
+        color = SpotifyColors.SurfaceElevated,
+        tonalElevation = 0.dp,
     ) {
         AsyncImage(
             model = avatarUrl,
@@ -243,8 +241,8 @@ private fun ActionCard(
 ) {
     Surface(
         onClick = onClick,
-        shape = RoundedCornerShape(24.dp),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(12.dp),
+        color = SpotifyColors.SurfaceCard,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 24.dp)
@@ -255,14 +253,14 @@ private fun ActionCard(
         ) {
             Surface(
                 shape = CircleShape,
-                color = MaterialTheme.colorScheme.primaryContainer,
+                color = SpotifyColors.Green,
                 modifier = Modifier.size(48.dp)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     androidx.compose.foundation.Image(
                         painter = painterResource(iconRes),
                         contentDescription = null,
-                        colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimaryContainer),
+                        colorFilter = ColorFilter.tint(Color.Black),
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.size(24.dp)
                     )
@@ -323,8 +321,8 @@ fun AboutScreen(
             Spacer(Modifier.height(16.dp))
     
             Surface(
-                shape = RoundedCornerShape(32.dp),
-                color = MaterialTheme.colorScheme.surfaceContainer,
+                shape = RoundedCornerShape(12.dp),
+                color = SpotifyColors.SurfaceCard,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
@@ -336,15 +334,15 @@ fun AboutScreen(
                     Box(
                         modifier = Modifier
                             .size(80.dp)
-                            .clip(MaterialShapes.SoftBurst.toShape())
-                            .background(MaterialTheme.colorScheme.primaryContainer),
+                            .clip(CircleShape)
+                            .background(SpotifyColors.Green),
                         contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.foundation.Image(
                             painter = painterResource(R.drawable.small_icon),
                             contentDescription = stringResource(R.string.metrolist),
                             colorFilter = ColorFilter.tint(
-                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                color = Color.Black,
                                 blendMode = BlendMode.SrcIn,
                             ),
                             modifier = Modifier.size(40.dp)
@@ -357,7 +355,7 @@ fun AboutScreen(
                         text = stringResource(R.string.metrolist),
                         style = MaterialTheme.typography.headlineMedium,
                         fontWeight = FontWeight.Black,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = Color.White,
                         letterSpacing = MaterialTheme.typography.headlineMedium.letterSpacing
                     )
             
@@ -365,7 +363,7 @@ fun AboutScreen(
             
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.secondaryContainer
+                        color = SpotifyColors.SurfaceElevated
                     ) {
                         val archText = BuildConfig.ARCHITECTURE.uppercase()
                         val versionText = if (BuildConfig.DEBUG) {
@@ -377,26 +375,23 @@ fun AboutScreen(
                             text = versionText,
                             style = MaterialTheme.typography.labelMedium,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            color = SpotifyColors.Green,
                             modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
                         )
                     }
                 }
             }
     
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
     
-            LinearWavyProgressIndicator(
-                progress = { 1f },
+            HorizontalDivider(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 48.dp),
-                color = MaterialTheme.colorScheme.secondary.copy(alpha = 0.5f),
-                trackColor = Color.Transparent,
-                amplitude = { 1f }
+                    .padding(horizontal = 32.dp),
+                color = SpotifyColors.Divider,
             )
     
-            Spacer(Modifier.height(32.dp))
+            Spacer(Modifier.height(24.dp))
     
             SectionHeader(stringResource(R.string.credits_developer))
     
@@ -420,8 +415,8 @@ fun AboutScreen(
             Spacer(Modifier.height(32.dp))
     
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                shape = RoundedCornerShape(12.dp),
+                color = SpotifyColors.SurfaceCard,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
@@ -452,8 +447,8 @@ fun AboutScreen(
             )
     
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(12.dp),
+                color = SpotifyColors.SurfaceCard,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
@@ -474,7 +469,7 @@ fun AboutScreen(
                                 ContributorAvatar(
                                     avatarUrl = contributor.avatarUrl,
                                     sizeDp = 56,
-                                    shape = contributor.polygon?.toShape() ?: CircleShape,
+                                    shape = CircleShape,
                                     contentDescription = contributor.name,
                                     onClick = {
                                         handleEasterEggClick(
@@ -516,8 +511,8 @@ fun AboutScreen(
             SectionHeader(stringResource(R.string.community_and_info))
     
             Surface(
-                shape = RoundedCornerShape(24.dp),
-                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                shape = RoundedCornerShape(12.dp),
+                color = SpotifyColors.SurfaceCard,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)

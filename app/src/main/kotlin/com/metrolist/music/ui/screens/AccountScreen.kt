@@ -60,6 +60,7 @@ import com.metrolist.music.ui.component.YouTubeGridItem
 import com.metrolist.music.ui.component.shimmer.GridItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ListItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.menu.YouTubeAlbumMenu
 import com.metrolist.music.ui.menu.YouTubeArtistMenu
 import com.metrolist.music.ui.menu.YouTubePlaylistMenu
@@ -355,7 +356,7 @@ private fun SePlaylistAccountItem(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnailUrl != null) {
@@ -372,7 +373,7 @@ private fun SePlaylistAccountItem(
                 Icon(
                     painter = painterResource(R.drawable.queue_music),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = SpotifyColors.Green,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -424,7 +425,7 @@ private fun PodcastAccountItem(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnailUrl != null) {
@@ -441,7 +442,7 @@ private fun PodcastAccountItem(
                 Icon(
                     painter = painterResource(R.drawable.queue_music),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = SpotifyColors.Green,
                     modifier = Modifier.size(28.dp),
                 )
             }

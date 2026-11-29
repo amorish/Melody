@@ -32,6 +32,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.metrolist.music.R
 import com.metrolist.music.BuildConfig
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.ReleaseInfo
 import com.metrolist.music.utils.Updater
 
@@ -66,9 +67,9 @@ fun ChangelogScreen(
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        dragHandle = { BottomSheetDefaults.DragHandle() }
+        containerColor = SpotifyColors.SurfaceCard,
+        shape = RoundedCornerShape(topStart = 16.dp, topEnd = 16.dp),
+        dragHandle = { BottomSheetDefaults.DragHandle(color = SpotifyColors.Outline) }
     ) {
         Box(modifier = Modifier.fillMaxWidth()) {
             LazyColumn(
@@ -89,20 +90,11 @@ fun ChangelogScreen(
                 }
 
                 item {
-                    val density = LocalDensity.current
-                    val stroke = remember(density) {
-                        Stroke(width = with(density) { 3.dp.toPx() }, cap = StrokeCap.Round)
-                    }
-                    LinearWavyProgressIndicator(
-                        progress = { 1f },
+                    HorizontalDivider(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 32.dp),
-                        color = MaterialTheme.colorScheme.primary,
-                        trackColor = Color.Transparent,
-                        stroke = stroke,
-                        trackStroke = stroke,
-                        amplitude = { 1f }
+                            .padding(horizontal = 24.dp),
+                        color = SpotifyColors.Divider,
                     )
                 }
 
@@ -137,9 +129,10 @@ fun ChangelogScreen(
                 ExtendedFloatingActionButton(
                     onClick = { uriHandler.openUri(githubReleasesUrl) },
                     icon = { Icon(painterResource(R.drawable.github), contentDescription = null, modifier = Modifier.size(24.dp)) },
-                    text = { Text(stringResource(R.string.view_on_github)) },
-                    containerColor = MaterialTheme.colorScheme.onPrimary,
-                    contentColor = MaterialTheme.colorScheme.primary
+                    text = { Text(stringResource(R.string.view_on_github), fontWeight = FontWeight.Bold) },
+                    shape = CircleShape,
+                    containerColor = SpotifyColors.Green,
+                    contentColor = Color.Black
                 )
             }
         }
@@ -155,14 +148,14 @@ fun ReleaseItem(release: ReleaseInfo) {
             verticalAlignment = Alignment.CenterVertically
         ) {
             Surface(
-                color = MaterialTheme.colorScheme.secondaryContainer,
+                color = SpotifyColors.SurfaceElevated,
                 shape = CircleShape
             ) {
                 Text(
                     text = release.tagName,
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
                     style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                    color = SpotifyColors.Green
                 )
             }
 
@@ -178,9 +171,9 @@ fun ReleaseItem(release: ReleaseInfo) {
         Card(
             modifier = Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceContainer
+                containerColor = SpotifyColors.SurfaceCard
             ),
-            shape = RoundedCornerShape(16.dp)
+            shape = RoundedCornerShape(12.dp)
         ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 MarkdownText(release.description)

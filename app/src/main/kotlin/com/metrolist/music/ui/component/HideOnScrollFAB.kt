@@ -21,18 +21,22 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.isScrollingUp
 
 @Composable
@@ -67,8 +71,10 @@ fun BoxScope.HideOnScrollFAB(
                 if (showMainAction) {
                     SmallFloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -81,8 +87,10 @@ fun BoxScope.HideOnScrollFAB(
                 } else {
                     FloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.mic),
@@ -94,6 +102,10 @@ fun BoxScope.HideOnScrollFAB(
             if (showMainAction) {
                 FloatingActionButton(
                     onClick = onClick,
+                    shape = CircleShape,
+                    containerColor = SpotifyColors.Green,
+                    contentColor = Color.Black,
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 ) {
                     Icon(
                         painter = painterResource(icon),
@@ -137,8 +149,10 @@ fun BoxScope.HideOnScrollFAB(
                 if (showMainAction) {
                     SmallFloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -151,8 +165,10 @@ fun BoxScope.HideOnScrollFAB(
                 } else {
                     FloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.mic),
@@ -164,6 +180,10 @@ fun BoxScope.HideOnScrollFAB(
             if (showMainAction) {
                 FloatingActionButton(
                     onClick = onClick,
+                    shape = CircleShape,
+                    containerColor = SpotifyColors.Green,
+                    contentColor = Color.Black,
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 ) {
                     Icon(
                         painter = painterResource(icon),
@@ -207,8 +227,10 @@ fun BoxScope.HideOnScrollFAB(
                 if (showMainAction) {
                     SmallFloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                         modifier = Modifier.size(40.dp)
                     ) {
                         Icon(
@@ -221,8 +243,10 @@ fun BoxScope.HideOnScrollFAB(
                 } else {
                     FloatingActionButton(
                         onClick = onRecognitionClick,
-                        containerColor = MaterialTheme.colorScheme.secondaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        shape = CircleShape,
+                        containerColor = SpotifyColors.SurfaceHigh,
+                        contentColor = Color.White,
+                        elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                     ) {
                         Icon(
                             painter = painterResource(R.drawable.mic),
@@ -234,6 +258,10 @@ fun BoxScope.HideOnScrollFAB(
             if (showMainAction) {
                 FloatingActionButton(
                     onClick = onClick,
+                    shape = CircleShape,
+                    containerColor = SpotifyColors.Green,
+                    contentColor = Color.Black,
+                    elevation = FloatingActionButtonDefaults.elevation(0.dp, 0.dp, 0.dp, 0.dp),
                 ) {
                     Icon(
                         painter = painterResource(icon),

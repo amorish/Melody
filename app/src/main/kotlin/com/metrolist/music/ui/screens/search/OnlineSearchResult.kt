@@ -109,6 +109,7 @@ import com.metrolist.music.ui.menu.YouTubeAlbumMenu
 import com.metrolist.music.ui.menu.YouTubeArtistMenu
 import com.metrolist.music.ui.menu.YouTubePlaylistMenu
 import com.metrolist.music.ui.menu.YouTubeSongMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.utils.isSpotifyId
@@ -415,7 +416,7 @@ fun OnlineSearchResult(
         modifier =
             Modifier
                 .fillMaxSize()
-                .background(if (pureBlack) Color.Black else MaterialTheme.colorScheme.background)
+                .background(if (pureBlack) Color.Black else SpotifyColors.Background)
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top)),
     ) {
         // Google-style SearchBar with Material 3 design
@@ -426,9 +427,9 @@ fun OnlineSearchResult(
             },
             placeholder = {
                 Text(
-                    text = if (isSpotifySearch) stringResource(R.string.search) else stringResource(R.string.search_yt_music),
+                    text = stringResource(R.string.search_spotify_hint),
                     style = MaterialTheme.typography.bodyLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = SpotifyColors.TextSecondary,
                 )
             },
             leadingIcon = {
@@ -438,7 +439,7 @@ fun OnlineSearchResult(
                     Icon(
                         painter = painterResource(R.drawable.arrow_back),
                         contentDescription = stringResource(R.string.dismiss),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        tint = Color.White,
                     )
                 }
             },
@@ -452,7 +453,7 @@ fun OnlineSearchResult(
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            tint = Color.White,
                         )
                     }
                 }
@@ -468,21 +469,24 @@ fun OnlineSearchResult(
                     },
                 ),
             singleLine = true,
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(8.dp),
             colors =
                 OutlinedTextFieldDefaults.colors(
                     focusedContainerColor =
                         if (pureBlack) {
-                            MaterialTheme.colorScheme.surface
+                            SpotifyColors.SurfaceCard
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+                            SpotifyColors.SurfaceElevated
                         },
                     unfocusedContainerColor =
                         if (pureBlack) {
-                            MaterialTheme.colorScheme.surface
+                            SpotifyColors.SurfaceCard
                         } else {
-                            MaterialTheme.colorScheme.surfaceContainerHigh
+                            SpotifyColors.SurfaceElevated
                         },
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    cursorColor = SpotifyColors.Green,
                     focusedBorderColor = Color.Transparent,
                     unfocusedBorderColor = Color.Transparent,
                 ),

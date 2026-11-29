@@ -60,6 +60,7 @@ import com.metrolist.music.playback.alarm.MusicAlarmStore
 import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -401,9 +402,9 @@ private fun AlarmEditorDialog(
                                 .padding(vertical = 4.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (selected) {
-                                    MaterialTheme.colorScheme.primaryContainer
+                                    SpotifyColors.Green.copy(alpha = 0.2f)
                                 } else {
-                                    MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.35f)
+                                    SpotifyColors.SurfaceElevated
                                 }
                             )
                         ) {

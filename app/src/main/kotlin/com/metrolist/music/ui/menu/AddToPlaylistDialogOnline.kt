@@ -54,6 +54,7 @@ import com.metrolist.music.ui.component.ListDialog
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.PlaylistListItem
 import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.utils.reportException
@@ -226,10 +227,10 @@ fun AddToPlaylistDialogOnline(
                                         selectedBorderWidth = 0.dp,
                                     ),
                                     colors = FilterChipDefaults.filterChipColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        containerColor = SpotifyColors.SurfaceElevated,
+                                        selectedContainerColor = SpotifyColors.Green,
+                                        labelColor = SpotifyColors.TextSecondary,
+                                        selectedLabelColor = Color.Black,
                                     ),
                                     label = {
                                         Text(
@@ -246,14 +247,14 @@ fun AddToPlaylistDialogOnline(
                             }
                         }
                         val arrowBg by animateColorAsState(
-                            targetValue = if (sortDescending) MaterialTheme.colorScheme.tertiaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant,
+                            targetValue = if (sortDescending) SpotifyColors.Green
+                            else SpotifyColors.SurfaceElevated,
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             label = "arrowBg"
                         )
                         val arrowFg by animateColorAsState(
-                            targetValue = if (sortDescending) MaterialTheme.colorScheme.onTertiaryContainer
-                            else MaterialTheme.colorScheme.onSurfaceVariant,
+                            targetValue = if (sortDescending) Color.Black
+                            else SpotifyColors.TextSecondary,
                             animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                             label = "arrowFg"
                         )
@@ -284,7 +285,7 @@ fun AddToPlaylistDialogOnline(
                 val containsSong = playlist.id in playlistsContainingSong
                 val rowBg by animateColorAsState(
                     targetValue = if (containsSong)
-                        MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                        SpotifyColors.Green.copy(alpha = 0.14f)
                     else Color.Transparent,
                     animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                     label = "playlistBg"
@@ -293,7 +294,7 @@ fun AddToPlaylistDialogOnline(
                     playlist = playlist,
                     modifier = Modifier
                     .padding(horizontal = 8.dp, vertical = 2.dp)
-                    .clip(RoundedCornerShape(16.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(rowBg)
                     .clickable {
                         selectedPlaylist = playlist

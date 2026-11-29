@@ -58,6 +58,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -119,6 +120,7 @@ import com.metrolist.music.db.entities.Song
 import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.models.MediaMetadata
 import com.metrolist.music.playback.queues.LocalAlbumRadio
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.resize
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.joinToArtistString
@@ -261,24 +263,14 @@ inline fun ListItem(
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = if (isActive) {
-            modifier // playing highlight
+        modifier = if (isSelected == true) {
+            modifier
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
-                .background(
-                    color = // selected active
-                        if (isSelected == true) MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)
-                        else MaterialTheme.colorScheme.secondaryContainer
-                )
-        } else if (isSelected == true) {
-            modifier // inactive selected
-                .height(ListItemHeight)
-                .padding(horizontal = 8.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(color = MaterialTheme.colorScheme.inversePrimary.copy(alpha = 0.4f))
+                .background(color = SpotifyColors.Green.copy(alpha = 0.16f))
         } else {
-            modifier // default
+            modifier
                 .height(ListItemHeight)
                 .padding(horizontal = 8.dp)
         }
@@ -319,6 +311,7 @@ inline fun ListItem(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
+                color = if (isActive) SpotifyColors.Green else Color.Unspecified,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -651,7 +644,7 @@ fun ArtistListItem(
             Icon(
                 painter = painterResource(R.drawable.favorite),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.error,
+                tint = SpotifyColors.Green,
                 modifier = Modifier
                     .size(18.dp)
                     .padding(end = 2.dp),
@@ -879,6 +872,63 @@ fun AlbumGridItem(
 )
 
 @Composable
+private fun SpotifyPlaylistPlaceholderCover(
+    name: String,
+    autoPlaylist: Boolean,
+    iconSize: Dp,
+) {
+    val likedName = stringResource(R.string.liked)
+    val spotifyLikedName = stringResource(R.string.spotify_liked_songs)
+    val offlineName = stringResource(R.string.offline)
+    val cachedName = stringResource(R.string.cached_playlist)
+    val uploadedName = stringResource(R.string.uploaded_playlist)
+
+    val isLikedCover = name == likedName || name == spotifyLikedName
+    val bgModifier = if (isLikedCover) {
+        Modifier
+            .fillMaxSize()
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        SpotifyColors.LikedGradientStart,
+                        SpotifyColors.LikedGradientMid,
+                        SpotifyColors.LikedGradientEnd,
+                    )
+                )
+            )
+    } else {
+        Modifier
+            .fillMaxSize()
+            .background(SpotifyColors.SurfaceElevated)
+    }
+
+    val iconRes = when (name) {
+        likedName, spotifyLikedName -> R.drawable.favorite
+        offlineName -> R.drawable.offline
+        cachedName -> R.drawable.cached
+        uploadedName -> R.drawable.backup
+        else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
+    }
+    val iconTint = when {
+        isLikedCover -> Color.White
+        name == offlineName -> SpotifyColors.Green
+        else -> Color.White.copy(alpha = 0.85f)
+    }
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = bgModifier,
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = null,
+            tint = iconTint,
+            modifier = Modifier.size(iconSize),
+        )
+    }
+}
+
+@Composable
 fun PlaylistListItem(
     playlist: Playlist,
     modifier: Modifier = Modifier,
@@ -937,24 +987,10 @@ fun PlaylistListItem(
             thumbnails = playlist.thumbnails,
             size = ListThumbnailSize,
             placeHolder = {
-                val painter = when (playlist.playlist.name) {
-                    stringResource(R.string.liked) -> R.drawable.favorite_border
-                    stringResource(R.string.offline) -> R.drawable.offline
-                    stringResource(R.string.cached_playlist) -> R.drawable.cached
-                    stringResource(R.string.uploaded_playlist) -> R.drawable.backup
-                    stringResource(R.string.spotify_liked_songs) -> R.drawable.spotify
-                    else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
-                }
-                Icon(
-                    painter = painterResource(painter),
-                    contentDescription = null,
-                    tint = if (playlist.playlist.name == stringResource(R.string.spotify_liked_songs)) {
-                        // Use Spotify brand green for the icon
-                        androidx.compose.ui.graphics.Color(0xFF1DB954)
-                    } else {
-                        LocalContentColor.current.copy(alpha = 0.8f)
-                    },
-                    modifier = Modifier.size(ListThumbnailSize / 2)
+                SpotifyPlaylistPlaceholderCover(
+                    name = playlist.playlist.name,
+                    autoPlaylist = autoPlaylist,
+                    iconSize = ListThumbnailSize / 2,
                 )
             },
             shape = RoundedCornerShape(ThumbnailCornerRadius)
@@ -1042,29 +1078,11 @@ fun PlaylistGridItem(
             thumbnails = playlist.thumbnails,
             size = width,
             placeHolder = {
-                val painter = when (playlist.playlist.name) {
-                    stringResource(R.string.liked) -> R.drawable.favorite_border
-                    stringResource(R.string.offline) -> R.drawable.offline
-                    stringResource(R.string.cached_playlist) -> R.drawable.cached
-                    stringResource(R.string.uploaded_playlist) -> R.drawable.backup
-                    stringResource(R.string.spotify_liked_songs) -> R.drawable.spotify
-                    else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier.fillMaxSize()
-                ) {
-                    Icon(
-                        painter = painterResource(painter),
-                        contentDescription = null,
-                        tint = if (playlist.playlist.name == stringResource(R.string.spotify_liked_songs)) {
-                            androidx.compose.ui.graphics.Color(0xFF1DB954)
-                        } else {
-                            LocalContentColor.current.copy(alpha = 0.8f)
-                        },
-                        modifier = Modifier.size(width / 2)
-                    )
-                }
+                SpotifyPlaylistPlaceholderCover(
+                    name = playlist.playlist.name,
+                    autoPlaylist = autoPlaylist,
+                    iconSize = width / 2,
+                )
             },
             shape = RoundedCornerShape(ThumbnailCornerRadius)
         )
@@ -1689,7 +1707,7 @@ fun PlaylistThumbnail(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
-                .background(MaterialTheme.colorScheme.surfaceContainer)
+                .background(SpotifyColors.SurfaceElevated)
         ) {
             placeHolder()
         }
@@ -1755,14 +1773,14 @@ fun BoxScope.OverlayPlayButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = ActiveBoxAlpha))
+                .background(SpotifyColors.Green)
         ) {
             Icon(
                 painter = painterResource(R.drawable.play),
                 contentDescription = null,
-                tint = Color.White,
+                tint = Color.Black,
                 modifier = Modifier.size(20.dp)
             )
         }
@@ -1818,15 +1836,16 @@ fun BoxScope.AlbumPlayButton(
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
-                .size(36.dp)
+                .size(38.dp)
                 .clip(CircleShape)
-                .background(Color.Black.copy(alpha = ActiveBoxAlpha))
+                .background(SpotifyColors.Green)
                 .clickable(onClick = onClick)
         ) {
             Icon(
                 painter = painterResource(R.drawable.play),
                 contentDescription = null,
-                tint = Color.White
+                tint = Color.Black,
+                modifier = Modifier.size(20.dp)
             )
         }
     }
@@ -1943,7 +1962,7 @@ object Icon {
         Icon(
             painter = painterResource(R.drawable.favorite),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
+            tint = SpotifyColors.Green,
             modifier = Modifier
                 .size(18.dp)
                 .padding(end = 2.dp)

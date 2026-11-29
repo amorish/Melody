@@ -1,7 +1,9 @@
 package com.metrolist.music.ui.screens.podcast
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,7 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -81,7 +83,10 @@ import com.metrolist.music.playback.queues.ListQueue
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.YouTubeListItem
+import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
+import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.YouTubeSongMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.viewmodels.OnlinePodcastViewModel
 import androidx.compose.ui.focus.focusRequester
@@ -143,7 +148,7 @@ fun OnlinePodcastScreen(
                             .padding(32.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        ContainedLoadingIndicator()
+                        CircularProgressIndicator(color = SpotifyColors.Green)
                     }
                 }
             } else if (error != null) {
@@ -308,93 +313,112 @@ private fun PodcastHeader(
     onViewChannelClick: () -> Unit
 ) {
     val context = LocalContext.current
+    val headerTint = rememberSpotifyHeaderColor(podcast.thumbnail)
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+            .background(spotifyHeaderGradient(headerTint))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(context)
-                .data(podcast.thumbnail?.resize(1080, 1080))
-                .build(),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .size(200.dp)
-                .clip(RoundedCornerShape(8.dp))
-        )
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+            contentAlignment = Alignment.Center,
+        ) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(podcast.thumbnail?.resize(1080, 1080))
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(208.dp)
+                    .clip(RoundedCornerShape(6.dp))
+            )
+        }
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Text(
             text = podcast.title,
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
-            textAlign = TextAlign.Center,
+            color = SpotifyColors.TextPrimary,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis
         )
 
         podcast.author?.name?.let { authorName ->
-            Spacer(modifier = Modifier.height(4.dp))
+            Spacer(modifier = Modifier.height(6.dp))
             Text(
                 text = authorName,
-                style = MaterialTheme.typography.bodyLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                textAlign = TextAlign.Center
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.SemiBold,
+                color = SpotifyColors.TextPrimary,
             )
         }
 
         Spacer(modifier = Modifier.height(4.dp))
         Text(
             text = podcast.episodeCountText ?: "$episodeCount episodes",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            style = MaterialTheme.typography.bodySmall,
+            color = SpotifyColors.TextSecondary
         )
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(14.dp))
 
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             OutlinedButton(
                 onClick = onLibraryClick,
+                border = BorderStroke(
+                    width = 1.dp,
+                    color = if (inLibrary) SpotifyColors.Green else SpotifyColors.Outline
+                ),
                 colors = ButtonDefaults.outlinedButtonColors(
-                    containerColor = if (inLibrary)
-                        MaterialTheme.colorScheme.secondaryContainer
-                    else
-                        Color.Transparent
+                    containerColor = Color.Transparent,
+                    contentColor = if (inLibrary) SpotifyColors.Green else SpotifyColors.TextPrimary
                 ),
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.height(40.dp)
+                modifier = Modifier.height(36.dp)
             ) {
                 Icon(
                     painter = painterResource(if (inLibrary) R.drawable.library_add_check else R.drawable.library_add),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.size(8.dp))
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(
-                    text = stringResource(if (inLibrary) R.string.remove_from_library else R.string.add_to_library)
+                    text = stringResource(if (inLibrary) R.string.remove_from_library else R.string.add_to_library),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
 
             OutlinedButton(
                 onClick = onViewChannelClick,
+                border = BorderStroke(1.dp, SpotifyColors.Outline),
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = Color.Transparent,
+                    contentColor = SpotifyColors.TextPrimary
+                ),
                 shape = RoundedCornerShape(50),
-                modifier = Modifier.height(40.dp)
+                modifier = Modifier.height(36.dp)
             ) {
                 Icon(
                     painter = painterResource(R.drawable.person),
                     contentDescription = null,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.size(8.dp))
+                Spacer(modifier = Modifier.size(6.dp))
                 Text(
-                    text = stringResource(R.string.view_channel)
+                    text = stringResource(R.string.view_channel),
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
             }
         }

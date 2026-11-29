@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.ui.theme.SpotifyColors
 
 /**
  * A Material 3 Expressive style settings group component
@@ -61,14 +62,14 @@ fun IntegrationCard(
         // Settings items
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             items.forEachIndexed { index, item ->
                 val shape = when {
-                    items.size == 1 -> RoundedCornerShape(24.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-                    index == items.size - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-                    else -> RoundedCornerShape(6.dp)
+                    items.size == 1 -> RoundedCornerShape(12.dp)
+                    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                    index == items.size - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
+                    else -> RoundedCornerShape(4.dp)
                 }
 
                 Card(
@@ -77,7 +78,7 @@ fun IntegrationCard(
                         .animateContentSize(),
                     shape = shape,
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.3f)
+                        containerColor = SpotifyColors.SurfaceCard
                     ),
                     elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
                 ) {
@@ -110,11 +111,10 @@ private fun IntegrationCardItemRow(
             Box(
                 modifier = Modifier
                     .size(40.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
-                        MaterialTheme.colorScheme.primary.copy(
-                            alpha = if (item.isHighlighted) 0.15f else 0.1f
-                        )
+                        if (item.isHighlighted) SpotifyColors.Green.copy(alpha = 0.16f)
+                        else SpotifyColors.SurfaceElevated
                     ),
                 contentAlignment = Alignment.Center
             ) {
@@ -122,7 +122,7 @@ private fun IntegrationCardItemRow(
                     BadgedBox(
                         badge = {
                             Badge(
-                                containerColor = MaterialTheme.colorScheme.error
+                                containerColor = SpotifyColors.Error
                             )
                         }
                     ) {
@@ -130,10 +130,10 @@ private fun IntegrationCardItemRow(
                             painter = icon,
                             contentDescription = null,
                             tint = if (item.isHighlighted)
-                                MaterialTheme.colorScheme.primary
+                                SpotifyColors.Green
                             else
-                                MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                            modifier = Modifier.size(24.dp)
+                                SpotifyColors.TextPrimary,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
                 } else {
@@ -141,10 +141,10 @@ private fun IntegrationCardItemRow(
                         painter = icon,
                         contentDescription = null,
                         tint = if (item.isHighlighted)
-                            MaterialTheme.colorScheme.primary
+                            SpotifyColors.Green
                         else
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
-                        modifier = Modifier.size(24.dp)
+                            SpotifyColors.TextPrimary,
+                        modifier = Modifier.size(22.dp)
                     )
                 }
             }

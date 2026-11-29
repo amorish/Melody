@@ -73,6 +73,7 @@ import com.metrolist.music.constants.InnerTubeAuthUserKey
 import com.metrolist.music.constants.InnerTubeCookieKey
 import com.metrolist.music.constants.VisitorDataKey
 import com.metrolist.music.ui.component.IconButton
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.reportException
 import com.metrolist.music.utils.safeDataStoreEdit
@@ -494,9 +495,9 @@ private fun YouTubeAccountPickerItem(
             CardDefaults.cardColors(
                 containerColor =
                     if (isSelected) {
-                        MaterialTheme.colorScheme.primaryContainer
+                        SpotifyColors.Green.copy(alpha = 0.16f)
                     } else {
-                        MaterialTheme.colorScheme.surfaceContainerHigh
+                        SpotifyColors.SurfaceCard
                     },
             ),
     ) {

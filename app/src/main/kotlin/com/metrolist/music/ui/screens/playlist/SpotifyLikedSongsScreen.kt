@@ -7,6 +7,7 @@ package com.metrolist.music.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,7 +50,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
@@ -58,6 +61,7 @@ import androidx.media3.exoplayer.offline.DownloadService
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -78,7 +82,10 @@ import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
@@ -205,42 +212,77 @@ fun SpotifyLikedSongsScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .background(spotifyHeaderGradient(SpotifyColors.LikedGradientStart))
+                        .padding(top = 12.dp, bottom = 8.dp),
                 ) {
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .size(180.dp)
+                                .clip(RoundedCornerShape(4.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        colors = listOf(
+                                            SpotifyColors.LikedGradientStart,
+                                            SpotifyColors.LikedGradientMid,
+                                            SpotifyColors.LikedGradientEnd,
+                                        ),
+                                    ),
+                                ),
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.favorite),
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(72.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(18.dp))
+
                     Text(
                         text = stringResource(R.string.spotify_liked_songs),
-                        style = MaterialTheme.typography.headlineSmall,
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Color.White,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Text(
                         text = pluralStringResource(R.plurals.n_song, total, total),
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = SpotifyColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
                     if (!isLoading && tracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Row {
-                            androidx.compose.material3.Button(
-                                onClick = {
-                                    playerConnection.playQueue(
-                                        SpotifyLikedSongsQueue(
-                                            startIndex = 0,
-                                            mapper = viewModel.mapper,
-                                            tracks = sortedTracks,
-                                        )
+                        Spacer(modifier = Modifier.height(10.dp))
+                        SpotifyDetailActionRow(
+                            onPlayClick = {
+                                playerConnection.playQueue(
+                                    SpotifyLikedSongsQueue(
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                        tracks = sortedTracks,
                                     )
-                                },
-                            ) {
-                                Icon(
-                                    painterResource(R.drawable.play),
-                                    contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
                                 )
-                                Spacer(modifier = Modifier.size(8.dp))
-                                Text(stringResource(R.string.play))
-                            }
-                        }
+                            },
+                            onShuffleClick = {
+                                playerConnection.playQueue(
+                                    SpotifyLikedSongsQueue(
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                        tracks = sortedTracks.shuffled(),
+                                    )
+                                )
+                            },
+                        )
                     }
                 }
             }

@@ -8,13 +8,17 @@ package com.metrolist.music.ui.screens
 import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -22,18 +26,23 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
@@ -41,8 +50,28 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.NavigationTitle
 import com.metrolist.music.ui.component.shimmer.ListItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.viewmodels.MoodAndGenresViewModel
+
+val SpotifyCategoryColors = listOf(
+    Color(0xFFE8115B),
+    Color(0xFF148A08),
+    Color(0xFF1E3264),
+    Color(0xFF8D67AB),
+    Color(0xFFE13300),
+    Color(0xFF7358FF),
+    Color(0xFFBA5D07),
+    Color(0xFF0D73EC),
+    Color(0xFFAF2896),
+    Color(0xFF056952),
+    Color(0xFFD84000),
+    Color(0xFF509BF5),
+    Color(0xFF477D95),
+    Color(0xFFB02897),
+    Color(0xFF2D46B9),
+    Color(0xFF777777),
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -70,28 +99,32 @@ fun MoodAndGenresScreen(
             }
         }
 
+        var colorCounter = 0
         moodAndGenresList?.forEachIndexed { index, moodAndGenres ->
             item(key = "mood_and_genres_section_$index") {
                 Column(
                     modifier = Modifier
                         .animateItem()
-                        .padding(horizontal = 6.dp),
+                        .padding(horizontal = 16.dp),
                 ) {
                     NavigationTitle(
                         title = moodAndGenres.title,
                     )
                     moodAndGenres.items.chunked(itemsPerRow).forEach { row ->
-                        Row {
-                            row.forEach {
-                                MoodAndGenresButton(
-                                    title = it.title,
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            modifier = Modifier.padding(bottom = 12.dp),
+                        ) {
+                            row.forEach { item ->
+                                val cardColor = SpotifyCategoryColors[colorCounter % SpotifyCategoryColors.size]
+                                colorCounter++
+                                SpotifyCategoryCard(
+                                    title = item.title,
+                                    color = cardColor,
                                     onClick = {
-                                        navController.navigate("youtube_browse/${it.endpoint.browseId}?params=${it.endpoint.params}")
+                                        navController.navigate("youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}")
                                     },
-                                    modifier =
-                                    Modifier
-                                        .weight(1f)
-                                        .padding(6.dp),
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
 
@@ -106,7 +139,12 @@ fun MoodAndGenresScreen(
     }
 
     TopAppBar(
-        title = { Text(stringResource(R.string.mood_and_genres)) },
+        title = {
+            Text(
+                text = stringResource(R.string.browse_all),
+                fontWeight = FontWeight.Bold,
+            )
+        },
         navigationIcon = {
             IconButton(
                 onClick = navController::navigateUp,
@@ -118,7 +156,60 @@ fun MoodAndGenresScreen(
                 )
             }
         },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = SpotifyColors.Background,
+            scrolledContainerColor = SpotifyColors.Background,
+        ),
     )
+}
+
+@Composable
+fun SpotifyCategoryCard(
+    title: String,
+    color: Color,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .height(MoodAndGenresButtonHeight)
+            .clip(RoundedCornerShape(6.dp))
+            .background(color)
+            .clickable(onClick = onClick),
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = 15.sp,
+                lineHeight = 19.sp,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = Color.White,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .align(Alignment.TopStart)
+                .padding(start = 12.dp, top = 12.dp, end = 48.dp),
+        )
+
+        Box(
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .offset(x = 12.dp, y = 8.dp)
+                .size(64.dp)
+                .graphicsLayer { rotationZ = 24f }
+                .clip(RoundedCornerShape(6.dp))
+                .background(Color.Black.copy(alpha = 0.22f)),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.music_note),
+                contentDescription = null,
+                tint = Color.White.copy(alpha = 0.85f),
+                modifier = Modifier.size(30.dp),
+            )
+        }
+    }
 }
 
 @Composable
@@ -127,23 +218,12 @@ fun MoodAndGenresButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Box(
-        contentAlignment = Alignment.CenterStart,
-        modifier =
-        modifier
-            .height(MoodAndGenresButtonHeight)
-            .clip(RoundedCornerShape(6.dp))
-            .background(MaterialTheme.colorScheme.surfaceContainer)
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp),
-    ) {
-        Text(
-            text = title,
-            style = MaterialTheme.typography.labelLarge,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    SpotifyCategoryCard(
+        title = title,
+        color = SpotifyCategoryColors[kotlin.math.abs(title.hashCode()) % SpotifyCategoryColors.size],
+        onClick = onClick,
+        modifier = modifier,
+    )
 }
 
-val MoodAndGenresButtonHeight = 48.dp
+val MoodAndGenresButtonHeight = 92.dp

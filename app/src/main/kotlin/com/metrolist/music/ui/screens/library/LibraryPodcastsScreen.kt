@@ -26,8 +26,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -86,7 +84,9 @@ import com.metrolist.music.ui.component.Material3MenuGroup
 import com.metrolist.music.ui.component.Material3MenuItemData
 import com.metrolist.music.ui.component.SongListItem
 import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyPillChip
 import com.metrolist.music.ui.menu.SongMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
 import com.metrolist.music.utils.rememberEnumPreference
@@ -177,22 +177,17 @@ fun LibraryPodcastsScreen(
     ) {
         // Chip row header — same pattern as LibrarySongsScreen
         val chipsHeader = @Composable {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 Spacer(Modifier.width(12.dp))
-                FilterChip(
-                    label = { Text(stringResource(R.string.filter_podcasts)) },
+                SpotifyPillChip(
+                    label = stringResource(R.string.filter_podcasts),
                     selected = true,
-                    colors =
-                        FilterChipDefaults.filterChipColors(
-                            containerColor = MaterialTheme.colorScheme.surface,
-                        ),
                     onClick = onDeselect,
-                    shape = RoundedCornerShape(16.dp),
-                    border = null,
                     leadingIcon = {
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = stringResource(R.string.close_chip),
+                            modifier = Modifier.size(16.dp),
                         )
                     },
                 )
@@ -512,7 +507,7 @@ private fun AutoPlaylistCard(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (thumbnailUrl != null) {
@@ -529,7 +524,7 @@ private fun AutoPlaylistCard(
                 Icon(
                     painter = painterResource(R.drawable.queue_music),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = SpotifyColors.Green,
                     modifier = Modifier.size(28.dp),
                 )
             }
@@ -582,7 +577,7 @@ private fun PodcastEpisodePlaylistItem(
                 Modifier
                     .size(56.dp)
                     .clip(RoundedCornerShape(ThumbnailCornerRadius))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
+                    .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
             if (podcast.thumbnailUrl != null) {
@@ -599,7 +594,7 @@ private fun PodcastEpisodePlaylistItem(
                 Icon(
                     painter = painterResource(R.drawable.queue_music),
                     contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    tint = SpotifyColors.TextSecondary,
                     modifier = Modifier.size(28.dp),
                 )
             }

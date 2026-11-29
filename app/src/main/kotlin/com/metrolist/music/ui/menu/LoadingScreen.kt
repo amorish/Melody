@@ -18,7 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 
 @Composable
 fun LoadingScreen(
@@ -55,8 +56,8 @@ fun LoadingScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.9f)
-                .clip(RoundedCornerShape(28.dp))
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .clip(RoundedCornerShape(16.dp))
+                .background(SpotifyColors.SurfaceCard)
                 .padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -64,7 +65,7 @@ fun LoadingScreen(
             Icon(
                 painter = painterResource(R.drawable.playlist_add),
                 contentDescription = null,
-                tint = MaterialTheme.colorScheme.secondary,
+                tint = SpotifyColors.Green,
                 modifier = Modifier.size(32.dp)
             )
 
@@ -89,11 +90,14 @@ fun LoadingScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LinearWavyProgressIndicator(
+            LinearProgressIndicator(
                 progress = { value / 100f },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp),
+                    .height(6.dp)
+                    .clip(RoundedCornerShape(3.dp)),
+                color = SpotifyColors.Green,
+                trackColor = SpotifyColors.SurfaceElevated,
             )
 
             Text(

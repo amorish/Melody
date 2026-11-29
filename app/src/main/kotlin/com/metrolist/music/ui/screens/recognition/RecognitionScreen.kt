@@ -84,6 +84,7 @@ import com.metrolist.music.LocalDatabase
 import com.metrolist.music.R
 import com.metrolist.music.db.entities.RecognitionHistory
 import com.metrolist.music.ui.component.IconButton
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.shazamkit.models.RecognitionResult
@@ -609,14 +610,14 @@ private fun NoMatchState(
                 Modifier
                     .size(120.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.errorContainer),
+                    .background(SpotifyColors.Error.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.close),
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+                tint = SpotifyColors.Error,
             )
         }
 
@@ -634,7 +635,14 @@ private fun NoMatchState(
             modifier = Modifier.padding(horizontal = 32.dp),
         )
 
-        Button(onClick = onTryAgain) {
+        Button(
+            onClick = onTryAgain,
+            shape = CircleShape,
+            colors = ButtonDefaults.buttonColors(
+                containerColor = SpotifyColors.Green,
+                contentColor = Color.Black,
+            ),
+        ) {
             Icon(
                 painter = painterResource(R.drawable.refresh),
                 contentDescription = null,
@@ -660,14 +668,14 @@ private fun ErrorState(
                 Modifier
                     .size(120.dp)
                     .clip(CircleShape)
-                    .background(MaterialTheme.colorScheme.errorContainer),
+                    .background(SpotifyColors.Error.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.error),
                 contentDescription = null,
                 modifier = Modifier.size(48.dp),
-                tint = MaterialTheme.colorScheme.onErrorContainer,
+                tint = SpotifyColors.Error,
             )
         }
 

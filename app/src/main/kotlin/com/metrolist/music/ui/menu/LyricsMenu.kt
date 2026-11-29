@@ -52,6 +52,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
@@ -75,6 +76,7 @@ import com.metrolist.music.ui.component.Material3MenuItemData
 import com.metrolist.music.ui.component.NewAction
 import com.metrolist.music.ui.component.NewActionGrid
 import com.metrolist.music.ui.component.TextFieldDialog
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.viewmodels.LyricsMenuViewModel
 import com.metrolist.music.constants.OpenRouterApiKey
 import com.metrolist.music.constants.DeeplApiKey
@@ -529,9 +531,10 @@ fun LyricsMenu(
                                             )
                                         },
                                         colors = SwitchDefaults.colors(
-                                            uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
-                                            checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                            checkedTrackColor = MaterialTheme.colorScheme.primary
+                                            uncheckedThumbColor = SpotifyColors.TextSecondary,
+                                            uncheckedTrackColor = SpotifyColors.SurfaceElevated,
+                                            checkedThumbColor = Color.Black,
+                                            checkedTrackColor = SpotifyColors.Green
                                         )
                                     )
                                 }
@@ -568,9 +571,10 @@ fun LyricsMenu(
                                         )
                                     },
                                     colors = SwitchDefaults.colors(
-                                        uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
-                                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                        uncheckedThumbColor = SpotifyColors.TextSecondary,
+                                        uncheckedTrackColor = SpotifyColors.SurfaceElevated,
+                                        checkedThumbColor = Color.Black,
+                                        checkedTrackColor = SpotifyColors.Green
                                     )
                                 )
                             }
@@ -606,9 +610,10 @@ fun LyricsMenu(
                                         )
                                     },
                                     colors = SwitchDefaults.colors(
-                                        uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
-                                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                        uncheckedThumbColor = SpotifyColors.TextSecondary,
+                                        uncheckedTrackColor = SpotifyColors.SurfaceElevated,
+                                        checkedThumbColor = Color.Black,
+                                        checkedTrackColor = SpotifyColors.Green
                                     )
                                 )
                             }
@@ -676,9 +681,10 @@ fun LyricsMenu(
                                         )
                                     },
                                     colors = SwitchDefaults.colors(
-                                        uncheckedThumbColor = MaterialTheme.colorScheme.primaryContainer,
-                                        checkedThumbColor = MaterialTheme.colorScheme.onPrimary,
-                                        checkedTrackColor = MaterialTheme.colorScheme.primary
+                                        uncheckedThumbColor = SpotifyColors.TextSecondary,
+                                        uncheckedTrackColor = SpotifyColors.SurfaceElevated,
+                                        checkedThumbColor = Color.Black,
+                                        checkedTrackColor = SpotifyColors.Green
                                     )
                                 )
                             }

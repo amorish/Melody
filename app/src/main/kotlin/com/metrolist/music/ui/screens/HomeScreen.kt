@@ -44,9 +44,10 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ContainedLoadingIndicator
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -164,6 +165,7 @@ import com.metrolist.music.ui.component.SongGridItem
 import com.metrolist.music.ui.component.SongListItem
 import com.metrolist.music.ui.component.SpeedDialGridItem
 import com.metrolist.music.ui.component.YouTubeGridItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.menu.AlbumMenu
 import com.metrolist.music.ui.menu.ArtistMenu
 import com.metrolist.music.ui.menu.SongMenu
@@ -236,12 +238,7 @@ fun CommunityPlaylistCard(
     val isDark = isSystemInDarkTheme()
     val artistNameAliases = LocalArtistNameAliases.current
 
-    val containerColor =
-        if (isDark) {
-            MaterialTheme.colorScheme.surfaceColorAtElevation(1.dp)
-        } else {
-            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
-        }
+    val containerColor = SpotifyColors.SurfaceCard
 
     val dbPlaylist by database.playlistByBrowseId(item.playlist.id).collectAsStateWithLifecycle(initialValue = null)
     val isBookmarked = dbPlaylist?.playlist?.bookmarkedAt != null
@@ -255,7 +252,8 @@ fun CommunityPlaylistCard(
             CardDefaults.cardColors(
                 containerColor = containerColor,
             ),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(8.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = 0.dp),
         onClick = onClick,
     ) {
         Column(
@@ -273,7 +271,7 @@ fun CommunityPlaylistCard(
                     modifier =
                         Modifier
                             .size(100.dp)
-                            .clip(RoundedCornerShape(12.dp)),
+                            .clip(RoundedCornerShape(6.dp)),
                 ) {
                     Column(modifier = Modifier.fillMaxSize()) {
                         Row(modifier = Modifier.weight(1f)) {
@@ -424,12 +422,12 @@ fun CommunityPlaylistCard(
                     modifier =
                         Modifier
                             .size(48.dp)
-                            .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+                            .background(SpotifyColors.Green, CircleShape),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.ic_widget_play),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        tint = Color.Black,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -445,12 +443,12 @@ fun CommunityPlaylistCard(
                     modifier =
                         Modifier
                             .size(48.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f), CircleShape),
+                            .background(SpotifyColors.SurfaceHigh, CircleShape),
                 ) {
                     Icon(
                         painter = painterResource(R.drawable.radio),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = Color.White,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -505,12 +503,12 @@ fun CommunityPlaylistCard(
                     modifier =
                         Modifier
                             .size(48.dp)
-                            .background(MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.5f), CircleShape),
+                            .background(SpotifyColors.SurfaceHigh, CircleShape),
                 ) {
                     Icon(
                         painter = painterResource(if (isBookmarked) R.drawable.library_add_check else R.drawable.library_add),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                        tint = if (isBookmarked) SpotifyColors.Green else Color.White,
                         modifier = Modifier.size(24.dp),
                     )
                 }
@@ -540,7 +538,7 @@ fun DailyDiscoverCard(
         modifier =
             modifier
                 .fillMaxSize()
-                .clip(RoundedCornerShape(28.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = {
@@ -557,9 +555,9 @@ fun DailyDiscoverCard(
                 ),
         colors =
             CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                containerColor = SpotifyColors.SurfaceCard,
             ),
-        shape = RoundedCornerShape(28.dp),
+        shape = RoundedCornerShape(12.dp),
     ) {
         BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             AsyncImage(
@@ -1430,9 +1428,10 @@ fun HomeScreen(
                                     Modifier
                                         .fillMaxWidth()
                                         .padding(16.dp),
+                                shape = RoundedCornerShape(12.dp),
                                 colors =
                                     CardDefaults.cardColors(
-                                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                                        containerColor = SpotifyColors.SurfaceCard,
                                     ),
                             ) {
                                 Box(
@@ -1470,14 +1469,25 @@ fun HomeScreen(
                                                     ),
                                             )
                                             Spacer(modifier = Modifier.height(16.dp))
-                                            Button(onClick = {
-                                                navController.navigate("wrapped")
-                                            }) {
+                                            Button(
+                                                onClick = {
+                                                    navController.navigate("wrapped")
+                                                },
+                                                shape = CircleShape,
+                                                colors =
+                                                    ButtonDefaults.buttonColors(
+                                                        containerColor = SpotifyColors.Green,
+                                                        contentColor = Color.Black,
+                                                    ),
+                                            ) {
                                                 Text(stringResource(R.string.open))
                                             }
                                         }
                                     } else {
-                                        ContainedLoadingIndicator()
+                                        CircularProgressIndicator(
+                                            color = SpotifyColors.Green,
+                                            modifier = Modifier.padding(16.dp),
+                                        )
                                     }
                                 }
                             }
@@ -1489,49 +1499,43 @@ fun HomeScreen(
                     when (section) {
                         HomeSection.SpeedDial -> {
                             speedDialItems.takeIf { it.isNotEmpty() }?.let { items ->
-                                item(key = "speed_dial_title") {
-                                    NavigationTitle(
-                                        title = stringResource(R.string.speed_dial),
-                                    )
-                                }
-
                                 item(key = "speed_dial_list") {
-                                    val targetItemSize = 160.dp
-                                    val availableWidth = maxWidth - 32.dp
-                                    val columns = (availableWidth / targetItemSize).toInt().coerceAtLeast(3)
-                                    val rows =
-                                        if (columns >= 6) {
-                                            1
-                                        } else if (columns >= 4) {
-                                            2
-                                        } else {
-                                            3
-                                        }
+                                    val columns = if (maxWidth >= 600.dp) 3 else 2
+                                    val rows = 4
                                     val itemsPerPage = columns * rows
-                                    val itemWidth = availableWidth / columns
+                                    val tileHeight = 56.dp
+                                    val gridSpacing = 8.dp
+                                    val pagerHeight = (tileHeight * rows) + (gridSpacing * (rows - 1))
 
                                     val pagerState = rememberPagerState(pageCount = { (items.size + itemsPerPage - 1) / itemsPerPage })
 
                                     Column(
                                         modifier =
                                             Modifier
-                                                .fillMaxWidth(),
+                                                .fillMaxWidth()
+                                                .padding(top = 8.dp, bottom = 4.dp),
                                     ) {
                                         HorizontalPager(
                                             state = pagerState,
                                             contentPadding = PaddingValues(horizontal = 16.dp),
-                                            pageSpacing = 16.dp,
+                                            pageSpacing = 12.dp,
                                             modifier =
                                                 Modifier
                                                     .fillMaxWidth()
-                                                    .height(itemWidth * rows),
+                                                    .height(pagerHeight),
                                         ) { page ->
                                             val pageStartIndex = page * itemsPerPage
                                             val pageItems = items.drop(pageStartIndex).take(itemsPerPage)
 
-                                            Column(modifier = Modifier.fillMaxSize()) {
+                                            Column(
+                                                modifier = Modifier.fillMaxSize(),
+                                                verticalArrangement = Arrangement.spacedBy(gridSpacing),
+                                            ) {
                                                 for (row in 0 until rows) {
-                                                    Row(modifier = Modifier.fillMaxWidth()) {
+                                                    Row(
+                                                        modifier = Modifier.fillMaxWidth(),
+                                                        horizontalArrangement = Arrangement.spacedBy(gridSpacing),
+                                                    ) {
                                                         for (col in 0 until columns) {
                                                             val itemIndex = row * columns + col
 
@@ -1541,9 +1545,8 @@ fun HomeScreen(
                                                                 Box(
                                                                     modifier =
                                                                         Modifier
-                                                                            .width(itemWidth)
-                                                                            .height(itemWidth)
-                                                                            .padding(4.dp),
+                                                                            .weight(1f)
+                                                                            .height(tileHeight),
                                                                 ) {
                                                                     RandomizeGridItem(
                                                                         isLoading = isRandomizing,
@@ -1627,9 +1630,8 @@ fun HomeScreen(
                                                                 Box(
                                                                     modifier =
                                                                         Modifier
-                                                                            .width(itemWidth)
-                                                                            .height(itemWidth)
-                                                                            .padding(4.dp),
+                                                                            .weight(1f)
+                                                                            .height(tileHeight),
                                                                 ) {
                                                                     SpeedDialGridItem(
                                                                         item = item,
@@ -1765,7 +1767,7 @@ fun HomeScreen(
                                                                     )
                                                                 }
                                                             } else {
-                                                                Spacer(modifier = Modifier.width(itemWidth))
+                                                                Spacer(modifier = Modifier.weight(1f))
                                                             }
                                                         }
                                                     }
@@ -1777,7 +1779,7 @@ fun HomeScreen(
                                             Row(
                                                 modifier =
                                                     Modifier
-                                                        .height(24.dp)
+                                                        .height(20.dp)
                                                         .fillMaxWidth(),
                                                 horizontalArrangement = androidx.compose.foundation.layout.Arrangement.Center,
                                                 verticalAlignment = Alignment.CenterVertically,
@@ -1785,17 +1787,17 @@ fun HomeScreen(
                                                 repeat(pagerState.pageCount) { iteration ->
                                                     val color =
                                                         if (pagerState.currentPage == iteration) {
-                                                            MaterialTheme.colorScheme.primary
+                                                            SpotifyColors.Green
                                                         } else {
-                                                            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                                            SpotifyColors.Outline
                                                         }
                                                     Box(
                                                         modifier =
                                                             Modifier
-                                                                .padding(4.dp)
+                                                                .padding(3.dp)
                                                                 .clip(CircleShape)
                                                                 .background(color)
-                                                                .size(8.dp),
+                                                                .size(6.dp),
                                                     )
                                                 }
                                             }

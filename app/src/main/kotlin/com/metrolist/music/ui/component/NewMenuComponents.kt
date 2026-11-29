@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.ui.theme.SpotifyColors
 
 @Composable
 private fun NewActionButton(
@@ -43,8 +44,8 @@ private fun NewActionButton(
     onClick: @Composable () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    backgroundColor: Color = MaterialTheme.colorScheme.surfaceVariant,
-    contentColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    backgroundColor: Color = SpotifyColors.SurfaceElevated,
+    contentColor: Color = Color.White,
 ) {
     val animatedBackground by animateColorAsState(
         targetValue = if (enabled) backgroundColor else backgroundColor.copy(alpha = 0.5f),
@@ -75,9 +76,9 @@ private fun NewActionButton(
             CardDefaults.cardColors(
                 containerColor = animatedBackground,
             ),
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(10.dp),
         elevation =
-            CardDefaults.cardElevation(),
+            CardDefaults.cardElevation(defaultElevation = 0.dp),
     ) {
         Column(
             modifier =
@@ -138,7 +139,7 @@ fun NewActionGrid(
                             ) {
                                 action.backgroundColor
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                SpotifyColors.SurfaceElevated
                             },
                         contentColor =
                             if (action.contentColor !=
@@ -146,7 +147,7 @@ fun NewActionGrid(
                             ) {
                                 action.contentColor
                             } else {
-                                MaterialTheme.colorScheme.onSurfaceVariant
+                                Color.White
                             },
                     )
                 }

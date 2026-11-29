@@ -1203,4 +1203,13 @@
         <item quantity="other">%d files</item>
     </plurals>
     <string name="discord_information_warning">Meld uses Discord\'s public OAuth2 and Gateway APIs to share what you\'re listening to. Authorization happens through a local browser session that closes itself after capturing the code — nothing is sent to third-party servers. Your token is stored on this device in encrypted preferences and is never shared. Meld connects directly to wss://gateway.discord.gg to publish your activity, and only requests the minimum scope required (sdk.social_layer_presence).</string>
+    <string name="your_library">Your Library</string>
+    <string name="search_spotify_hint">What do you want to listen to?</string>
+    <string name="browse_all">Browse all</string>
+    <string name="recent_searches">Recent searches</string>
+    <string name="playing_from">PLAYING FROM</string>
+    <string name="follow">Follow</string>
+    <string name="following">Following</string>
+    <string name="top_result">Top result</string>
+    <string name="spotify_green">Spotify Green</string>
 </resources>

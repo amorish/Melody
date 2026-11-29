@@ -35,6 +35,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +45,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
 import com.metrolist.music.R
 import com.metrolist.music.ui.theme.MetrolistTheme
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.CrashHandler
 import java.io.File
 import java.text.SimpleDateFormat
@@ -147,8 +149,8 @@ fun CrashScreen(
                     )
                 },
                 text = { Text(stringResource(R.string.crash_share_logs)) },
-                containerColor = MaterialTheme.colorScheme.primaryContainer,
-                contentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                containerColor = SpotifyColors.Green,
+                contentColor = Color.Black
             )
         },
         containerColor = MaterialTheme.colorScheme.surface
@@ -172,8 +174,8 @@ fun CrashScreen(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(MaterialTheme.colorScheme.surfaceContainerHighest)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(SpotifyColors.SurfaceCard)
                     .padding(16.dp)
             ) {
                 Text(

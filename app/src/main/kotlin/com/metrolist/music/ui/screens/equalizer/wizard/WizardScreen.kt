@@ -4,6 +4,7 @@ import androidx.compose.animation.*
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -20,6 +21,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.res.stringResource
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
+import com.metrolist.music.ui.theme.SpotifyColors
 
 /**
  * EQ Wizard - Device Setup Flow
@@ -372,11 +374,12 @@ private fun VariantItem(
         modifier = Modifier
             .fillMaxWidth()
             .clickable(onClick = onToggle),
+        shape = RoundedCornerShape(12.dp),
         colors = CardDefaults.cardColors(
             containerColor = if (isSelected) {
-                MaterialTheme.colorScheme.primaryContainer
+                SpotifyColors.SurfaceElevated
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                SpotifyColors.SurfaceCard
             }
         )
     ) {
@@ -395,7 +398,8 @@ private fun VariantItem(
                 Text(
                     text = variant.displayName.substringBefore(" - "),
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal
+                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isSelected) SpotifyColors.Green else SpotifyColors.TextPrimary
                 )
                 if (variant.sourceDisplay.isNotEmpty() || variant.rigDisplay.isNotEmpty()) {
                     Spacer(modifier = Modifier.height(4.dp))
@@ -403,14 +407,14 @@ private fun VariantItem(
                         Text(
                             text = variant.sourceDisplay,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) SpotifyColors.TextPrimary else SpotifyColors.TextSecondary
                         )
                     }
                     if (variant.rigDisplay.isNotEmpty()) {
                         Text(
                             text = variant.rigDisplay,
                             style = MaterialTheme.typography.bodySmall,
-                            color = if (isSelected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                            color = if (isSelected) SpotifyColors.TextPrimary else SpotifyColors.TextSecondary
                         )
                     }
                 }

@@ -40,6 +40,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.ui.theme.SpotifyColors
 
 val LocalMenuState = compositionLocalOf { MenuState() }
 
@@ -121,7 +122,7 @@ fun AnimatedBottomSheet(
 fun BottomSheetMenu(
     modifier: Modifier = Modifier,
     state: MenuState,
-    background: Color = MaterialTheme.colorScheme.surface,
+    background: Color = SpotifyColors.SurfaceCard,
 ) {
     val focusManager = LocalFocusManager.current
     val sheetState = rememberMaterialBottomSheetState(initialValue = SheetValue.Hidden)
@@ -139,9 +140,9 @@ fun BottomSheetMenu(
             Box(
                 modifier = Modifier
                     .padding(vertical = 12.dp)
-                    .size(width = 40.dp, height = 4.dp)
+                    .size(width = 36.dp, height = 4.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.4f))
+                    .background(SpotifyColors.Outline)
             )
         },
         modifier = modifier.fillMaxHeight()

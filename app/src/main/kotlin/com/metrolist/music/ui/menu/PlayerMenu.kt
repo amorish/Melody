@@ -98,6 +98,7 @@ import com.metrolist.music.db.entities.SpeedDialItem
 import com.metrolist.music.ui.component.BottomSheetState
 import com.metrolist.music.ui.component.ListDialog
 import com.metrolist.music.ui.component.Material3MenuGroup
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.component.Material3MenuItemData
 import com.metrolist.music.ui.component.NewAction
 import com.metrolist.music.ui.component.NewActionGrid
@@ -1198,7 +1199,7 @@ fun ListenTogetherDialog(
                                 selectedUsername = null
                             },
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.errorContainer,
+                    color = SpotifyColors.Error.copy(alpha = 0.16f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1207,7 +1208,7 @@ fun ListenTogetherDialog(
                         Icon(
                             painter = painterResource(R.drawable.close),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.error,
+                            tint = SpotifyColors.Error,
                             modifier = Modifier.size(24.dp),
                         )
                         Spacer(modifier = Modifier.width(16.dp))
@@ -1216,7 +1217,7 @@ fun ListenTogetherDialog(
                                 text = stringResource(R.string.kick_user),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.error,
+                                color = SpotifyColors.Error,
                             )
                             Text(
                                 text = stringResource(R.string.kick_user_desc),
@@ -1248,7 +1249,7 @@ fun ListenTogetherDialog(
                                 selectedUsername = null
                             },
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    color = SpotifyColors.SurfaceElevated,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1295,7 +1296,7 @@ fun ListenTogetherDialog(
                                 selectedUsername = null
                             },
                     shape = RoundedCornerShape(12.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer,
+                    color = SpotifyColors.Green.copy(alpha = 0.16f),
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -1304,7 +1305,7 @@ fun ListenTogetherDialog(
                         Icon(
                             painter = painterResource(R.drawable.crown),
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
+                            tint = SpotifyColors.Green,
                             modifier = Modifier.size(24.dp),
                         )
                         Spacer(modifier = Modifier.width(16.dp))

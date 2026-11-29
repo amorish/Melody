@@ -33,7 +33,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -103,6 +102,7 @@ import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.makeTimeString
@@ -251,9 +251,10 @@ fun DiscordSettings(
 
         AnimatedVisibility(visible = !infoDismissed) {
             Card(
+                shape = RoundedCornerShape(12.dp),
                 colors =
                     CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        containerColor = SpotifyColors.SurfaceElevated,
                     ),
                 modifier =
                     Modifier
@@ -300,8 +301,9 @@ fun DiscordSettings(
 
         if (!lastErrorText.isNullOrBlank()) {
             Card(
+                shape = RoundedCornerShape(12.dp),
                 colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
+                    containerColor = SpotifyColors.Error.copy(alpha = 0.16f),
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -314,7 +316,7 @@ fun DiscordSettings(
                     Icon(
                         painter = painterResource(R.drawable.warning),
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onErrorContainer,
+                        tint = SpotifyColors.Error,
                         modifier = Modifier.size(24.dp),
                     )
                     Spacer(Modifier.width(12.dp))
@@ -322,14 +324,14 @@ fun DiscordSettings(
                         Text(
                             text = stringResource(R.string.discord_error_banner_title),
                             style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = SpotifyColors.TextPrimary,
                             fontWeight = FontWeight.Bold,
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(
                             text = lastErrorText,
                             style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            color = SpotifyColors.TextSecondary,
                         )
                         Spacer(Modifier.height(8.dp))
                         TextButton(
@@ -344,10 +346,10 @@ fun DiscordSettings(
         }
 
         Card(
-            shape = RoundedCornerShape(28.dp),
+            shape = RoundedCornerShape(12.dp),
             colors =
                 CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    containerColor = SpotifyColors.SurfaceCard,
                 ),
             modifier =
                 Modifier
@@ -1004,9 +1006,9 @@ fun RichPresence(
     }
 
     Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.medium,
-        shadowElevation = 6.dp,
+        color = SpotifyColors.SurfaceCard,
+        shape = RoundedCornerShape(12.dp),
+        shadowElevation = 0.dp,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -1052,7 +1054,7 @@ fun RichPresence(
                                 Modifier
                                     .border(
                                         2.dp,
-                                        MaterialTheme.colorScheme.surfaceContainer,
+                                        SpotifyColors.SurfaceCard,
                                         CircleShape,
                                     ).padding(2.dp)
                                     .align(Alignment.BottomEnd),
@@ -1150,14 +1152,14 @@ fun SongProgressBar(
     Column(modifier = Modifier.fillMaxWidth()) {
         Spacer(modifier = Modifier.height(16.dp))
 
-        LinearWavyProgressIndicator(
+        LinearProgressIndicator(
             progress = { progress },
-            amplitude = { 1f },
-            wavelength = 16.dp,
+            color = SpotifyColors.Green,
+            trackColor = SpotifyColors.SurfaceElevated,
             modifier =
                 Modifier
                     .fillMaxWidth()
-                    .height(6.dp),
+                    .height(4.dp),
         )
         Row(
             modifier = Modifier.fillMaxWidth(),

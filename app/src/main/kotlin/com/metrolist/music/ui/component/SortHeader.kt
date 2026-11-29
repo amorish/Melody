@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.metrolist.music.R
 import com.metrolist.music.constants.PlaylistSongSortType
+import com.metrolist.music.ui.theme.SpotifyColors
 
 @Composable
 inline fun <reified T : Enum<T>> SortHeader(
@@ -48,10 +49,25 @@ inline fun <reified T : Enum<T>> SortHeader(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier.padding(vertical = 8.dp),
     ) {
+        if (sortType != PlaylistSongSortType.CUSTOM && showDescending == true) {
+            ResizableIconButton(
+                icon = if (sortDescending) R.drawable.arrow_downward else R.drawable.arrow_upward,
+                color = MaterialTheme.colorScheme.onBackground,
+                modifier =
+                Modifier
+                    .size(28.dp)
+                    .padding(5.dp),
+                onClick = { onSortDescendingChange(!sortDescending) },
+            )
+        }
+
         Text(
             text = stringResource(sortTypeText(sortType)),
-            color = MaterialTheme.colorScheme.primary,
-            style = MaterialTheme.typography.labelLarge,
+            color = MaterialTheme.colorScheme.onBackground,
+            style = MaterialTheme.typography.labelLarge.copy(
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+            ),
             modifier =
             Modifier
                 .clickable(
@@ -65,15 +81,17 @@ inline fun <reified T : Enum<T>> SortHeader(
         DropdownMenu(
             expanded = menuExpanded,
             onDismissRequest = { menuExpanded = false },
-            modifier = Modifier.widthIn(min = 172.dp),
+            containerColor = SpotifyColors.SurfaceElevated,
+            modifier = Modifier.widthIn(min = 180.dp),
         ) {
             enumValues<T>().forEach { type ->
                 DropdownMenuItem(
                     text = {
                         Text(
                             text = stringResource(sortTypeText(type)),
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Normal,
+                            fontSize = 15.sp,
+                            fontWeight = if (sortType == type) FontWeight.SemiBold else FontWeight.Normal,
+                            color = if (sortType == type) SpotifyColors.Green else MaterialTheme.colorScheme.onBackground,
                         )
                     },
                     trailingIcon = {
@@ -88,6 +106,7 @@ inline fun <reified T : Enum<T>> SortHeader(
                                     R.drawable.radio_button_unchecked
                                 },
                             ),
+                            tint = if (sortType == type) SpotifyColors.Green else MaterialTheme.colorScheme.onSurfaceVariant,
                             contentDescription = null,
                         )
                     },
@@ -97,18 +116,6 @@ inline fun <reified T : Enum<T>> SortHeader(
                     },
                 )
             }
-        }
-
-        if (sortType != PlaylistSongSortType.CUSTOM && showDescending == true) {
-            ResizableIconButton(
-                icon = if (sortDescending) R.drawable.arrow_downward else R.drawable.arrow_upward,
-                color = MaterialTheme.colorScheme.primary,
-                modifier =
-                Modifier
-                    .size(32.dp)
-                    .padding(8.dp),
-                onClick = { onSortDescendingChange(!sortDescending) },
-            )
         }
     }
 }
