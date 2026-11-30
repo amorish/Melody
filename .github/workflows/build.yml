@@ -62,7 +62,7 @@ jobs:
       - name: Build Release APK
         run: ./gradlew --console=plain assemble${{ matrix.variantName }}Release --warning-mode summary
         env:
-          METROLIST_APPLICATION_ID: com.meld.app
+          METROLIST_APPLICATION_ID: com.melody.app
           METROLIST_APP_NAME: Melody Nightly
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
           PULL_REQUEST: "false"
@@ -74,7 +74,19 @@ jobs:
           CRASH_REPORT_TOKEN: ${{ secrets.CRASH_REPORT_TOKEN }}
           CRASH_REPORT_REPO: ${{ vars.CRASH_REPORT_REPO || 'amorish/Melody' }}
 
-      - name: Sign APK
+      - name: Check signing keystore secret
+        id: signing_check
+        env:
+          KEYSTORE_VAL: ${{ secrets.KEYSTORE }}
+        run: |
+          if [ -n "$KEYSTORE_VAL" ]; then
+            echo "has_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Sign APK (release keystore)
+        if: steps.signing_check.outputs.has_keystore == 'true'
         uses: ilharp/sign-android-release@v2.0.0
         with:
           releaseDir: app/build/outputs/apk/${{ matrix.variant }}/release/
@@ -83,6 +95,46 @@ jobs:
           keyStorePassword: ${{ secrets.KEYSTORE_PASSWORD }}
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
+
+      - name: Restore fallback signing keystore
+        if: steps.signing_check.outputs.has_keystore != 'true'
+        id: fallback_keystore
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: melody-fallback-keystore-v1
+
+      - name: Sign APK (fallback keystore)
+        if: steps.signing_check.outputs.has_keystore != 'true'
+        run: |
+          RELEASE_DIR="app/build/outputs/apk/${{ matrix.variant }}/release"
+          UNSIGNED_APK=$(find "$RELEASE_DIR" -name "*.apk" | head -1)
+          KEYSTORE_PATH="$HOME/.android/debug.keystore"
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$KEYSTORE_PATH" ]; then
+            keytool -genkeypair -v -keystore "$KEYSTORE_PATH" -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+          fi
+          BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)
+          "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" "$RELEASE_DIR/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign \
+            --ks "$KEYSTORE_PATH" \
+            --ks-key-alias androiddebugkey \
+            --ks-pass pass:android \
+            --key-pass pass:android \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out "${UNSIGNED_APK%.apk}-signed.apk" \
+            "$RELEASE_DIR/aligned.apk"
+          rm -f "$RELEASE_DIR/aligned.apk"
+
+      - name: Save fallback signing keystore
+        if: steps.signing_check.outputs.has_keystore != 'true' && steps.fallback_keystore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ steps.fallback_keystore.outputs.cache-primary-key }}
 
       - name: Move signed APK
         run: |
@@ -136,16 +188,59 @@ jobs:
       - name: Grant execute permission for gradlew
         run: chmod +x gradlew
 
-      - name: Restore Persistent Keystore
+      - name: Check debug keystore secret
+        id: debug_keystore_check
+        env:
+          DEBUG_KEYSTORE_VAL: ${{ secrets.DEBUG_KEYSTORE }}
         run: |
-          echo "${{ secrets.DEBUG_KEYSTORE }}" | base64 -d > ./app/persistent-debug.keystore
+          if [ -n "$DEBUG_KEYSTORE_VAL" ]; then
+            echo "has_debug_keystore=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_debug_keystore=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Restore Persistent Keystore (secret)
+        if: steps.debug_keystore_check.outputs.has_debug_keystore == 'true'
+        env:
+          DEBUG_KEYSTORE_VAL: ${{ secrets.DEBUG_KEYSTORE }}
+        run: |
+          echo "$DEBUG_KEYSTORE_VAL" | base64 -d > ./app/persistent-debug.keystore
+
+      - name: Restore Persistent Keystore (fallback cache)
+        if: steps.debug_keystore_check.outputs.has_debug_keystore != 'true'
+        id: fallback_debug_keystore
+        uses: actions/cache/restore@v5
+        with:
+          path: app/persistent-debug.keystore
+          key: melody-persistent-debug-keystore-v1
+
+      - name: Generate fallback Persistent Keystore
+        if: steps.debug_keystore_check.outputs.has_debug_keystore != 'true' && steps.fallback_debug_keystore.outputs.cache-hit != 'true'
+        run: |
+          keytool -genkeypair -v \
+            -keystore ./app/persistent-debug.keystore \
+            -storepass android \
+            -alias androiddebugkey \
+            -keypass android \
+            -keyalg RSA \
+            -keysize 2048 \
+            -validity 10000 \
+            -dname "CN=Android Debug,O=Android,C=US"
+
+      - name: Save fallback Persistent Keystore
+        if: steps.debug_keystore_check.outputs.has_debug_keystore != 'true' && steps.fallback_debug_keystore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: app/persistent-debug.keystore
+          key: ${{ steps.fallback_debug_keystore.outputs.cache-primary-key }}
 
       # Lint is intentionally not run in CI: it never gated a merge and added
       # several minutes to every build. Run :app:lintGmsRelease locally.
       - name: Build Debug APK
         run: ./gradlew --console=plain assemble${{ matrix.variantName }}Debug --warning-mode summary
         env:
-          METROLIST_APPLICATION_ID: com.meld.app
+          METROLIST_APPLICATION_ID: com.melody.app
           METROLIST_APP_NAME: Melody Nightly
           METROLIST_BUILD_COMMIT: ${{ github.sha }}
           PULL_REQUEST: "false"

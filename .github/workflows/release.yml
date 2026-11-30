@@ -123,7 +123,7 @@ jobs:
       - name: Build Release APK
         run: ./gradlew --console=plain assemble${{ matrix.variantName }}Release --warning-mode summary
         env:
-          METROLIST_APPLICATION_ID: com.meld.app
+          METROLIST_APPLICATION_ID: com.melody.app
           METROLIST_APP_NAME: Melody
           PULL_REQUEST: "false"
           GITHUB_EVENT_NAME: ${{ github.event_name }}
@@ -156,6 +156,14 @@ jobs:
           keyPassword: ${{ secrets.KEY_PASSWORD }}
           buildToolsVersion: 35.0.0
 
+      - name: Restore fallback signing keystore
+        if: steps.signing_check.outputs.has_keystore != 'true'
+        id: fallback_keystore
+        uses: actions/cache/restore@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: melody-fallback-keystore-v1
+
       - name: Sign APK (fallback debug keystore)
         if: steps.signing_check.outputs.has_keystore != 'true'
         run: |
@@ -168,8 +176,16 @@ jobs:
           fi
           BUILD_TOOLS=$(ls -d "$ANDROID_HOME/build-tools/"* | sort -V | tail -1)
           "$BUILD_TOOLS/zipalign" -f -p 4 "$UNSIGNED_APK" "$RELEASE_DIR/aligned.apk"
-          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --out "${UNSIGNED_APK%.apk}-signed.apk" "$RELEASE_DIR/aligned.apk"
+          "$BUILD_TOOLS/apksigner" sign --ks "$KEYSTORE_PATH" --ks-key-alias androiddebugkey --ks-pass pass:android --key-pass pass:android --v1-signing-enabled true --v2-signing-enabled true --v3-signing-enabled true --out "${UNSIGNED_APK%.apk}-signed.apk" "$RELEASE_DIR/aligned.apk"
           rm -f "$RELEASE_DIR/aligned.apk"
+
+      - name: Save fallback signing keystore
+        if: steps.signing_check.outputs.has_keystore != 'true' && steps.fallback_keystore.outputs.cache-hit != 'true'
+        continue-on-error: true
+        uses: actions/cache/save@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: ${{ steps.fallback_keystore.outputs.cache-primary-key }}
 
       - name: Move and rename signed APKs
         run: |
@@ -263,10 +279,18 @@ jobs:
             cat release_notes.md
           } > attributed_release_notes.md
 
-          gh release create "v${{ needs.check-version.outputs.new_version }}" \
-            --title "Melody v${{ needs.check-version.outputs.new_version }}" \
-            --notes-file attributed_release_notes.md \
-            release_files/*.apk
+          TAG="v${{ needs.check-version.outputs.new_version }}"
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "Melody $TAG" \
+              --notes-file attributed_release_notes.md
+            gh release upload "$TAG" release_files/*.apk --clobber
+          else
+            gh release create "$TAG" \
+              --title "Melody $TAG" \
+              --notes-file attributed_release_notes.md \
+              release_files/*.apk
+          fi
 
           echo "Release created successfully!"
 

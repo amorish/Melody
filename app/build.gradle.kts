@@ -37,7 +37,7 @@ android {
     compileSdk = 37
 
     defaultConfig {
-        applicationId = applicationIdOverride ?: "com.meld.app"
+        applicationId = applicationIdOverride ?: "com.melody.app"
         minSdk = 26
         targetSdk = 36
         versionCode = 29
@@ -151,7 +151,7 @@ android {
             signingConfig =
                 if (workflowDebugKeystoreFile != null) {
                     signingConfigs.getByName("workflowDebug")
-                } else if (persistentDebugKeystoreFile.exists()) {
+                } else if (persistentDebugKeystoreFile.exists() && persistentDebugKeystoreFile.length() > 0) {
                     signingConfigs.getByName("persistentDebug")
                 } else {
                     signingConfigs.getByName("debug")
