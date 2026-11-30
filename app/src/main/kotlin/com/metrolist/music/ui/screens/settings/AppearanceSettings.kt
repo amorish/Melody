@@ -109,6 +109,7 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
 import com.metrolist.music.ui.component.PlayerSliderTrack
+import com.metrolist.music.ui.component.SpotifySliderThumb
 import com.metrolist.music.ui.component.SquigglySlider
 import com.metrolist.music.ui.component.WavySlider
 import com.metrolist.music.ui.theme.DefaultThemeColor
@@ -748,6 +749,14 @@ fun AppearanceSettings(
                             value = sliderValue,
                             valueRange = 0f..1f,
                             onValueChange = { /* preview only */ },
+                            thumb = { SpotifySliderThumb(color = sliderPreviewColors.thumbColor) },
+                            track = { sliderState ->
+                                PlayerSliderTrack(
+                                    sliderState = sliderState,
+                                    colors = sliderPreviewColors,
+                                    trackHeight = 3.5.dp,
+                                )
+                            },
                             colors = sliderPreviewColors,
                             enabled = false,
                             modifier = Modifier.weight(1f),

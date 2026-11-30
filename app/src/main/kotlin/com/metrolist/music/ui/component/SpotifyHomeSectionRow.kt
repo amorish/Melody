@@ -137,7 +137,7 @@ fun SpotifyArtistSectionRow(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(
@@ -152,8 +152,8 @@ fun SpotifyArtistSectionRow(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
-                    .width(GridThumbnailHeight + 24.dp)
-                    .padding(horizontal = 6.dp)
+                    .padding(horizontal = 6.dp, vertical = 8.dp)
+                    .width(GridThumbnailHeight)
                     .combinedClickable(
                         onClick = { onArtistClick(artist) },
                     ),
@@ -193,7 +193,7 @@ fun SpotifyAlbumSectionRow(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(
@@ -207,8 +207,6 @@ fun SpotifyAlbumSectionRow(
                 isPlaying = false,
                 onPlayClick = onAlbumPlay?.let { cb -> { cb(album) } },
                 modifier = Modifier
-                    .width(GridThumbnailHeight + 24.dp)
-                    .padding(horizontal = 6.dp)
                     .combinedClickable(
                         onClick = { onAlbumClick(album) },
                     ),
@@ -230,7 +228,7 @@ fun SpotifyPlaylistSectionRow(
     modifier: Modifier = Modifier,
 ) {
     LazyRow(
-        contentPadding = PaddingValues(horizontal = 12.dp),
+        contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(

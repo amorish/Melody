@@ -14,6 +14,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -24,13 +25,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -54,6 +58,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -78,6 +83,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -109,6 +115,7 @@ import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.LocalSyncUtils
 import com.metrolist.music.R
+import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.DarkModeKey
 import com.metrolist.music.constants.PlaylistEditLockKey
 import com.metrolist.music.constants.PlaylistSongSortDescendingKey
@@ -470,18 +477,38 @@ fun LocalPlaylistScreen(
         }
     }
 
+    val density = LocalDensity.current
+    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
     val showTopBarTitle by remember {
         derivedStateOf {
-            lazyListState.firstVisibleItemIndex > 0
+            lazyListState.firstVisibleItemIndex > 0 ||
+                lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
         }
     }
+    val isPlaylistEmpty = playlist != null && playlist?.songCount == 0 && playlist?.playlist?.remoteSongCount == 0
+    val showSolidTopBar = inSelectMode || isSearching || showTopBarTitle || isPlaylistEmpty || playlist == null
+    val topAppBarContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+        } else {
+            Color.Transparent
+        },
+        label = "topAppBarContainerColor",
+    )
+    val topAppBarContentColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
+        label = "topAppBarContentColor",
+    )
 
     Box(
         modifier = Modifier.fillMaxSize(),
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues(),
+            contentPadding = LocalPlayerAwareWindowInsets.current
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                .union(WindowInsets.ime)
+                .asPaddingValues(),
         ) {
             playlist?.let { playlist ->
                 if (playlist.songCount == 0 && playlist.playlist.remoteSongCount == 0) {
@@ -736,6 +763,12 @@ fun LocalPlaylistScreen(
         )
 
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = topAppBarContainerColor,
+                navigationIconContentColor = topAppBarContentColor,
+                actionIconContentColor = topAppBarContentColor,
+                titleContentColor = topAppBarContentColor,
+            ),
             title = {
                 if (inSelectMode) {
                     Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))
@@ -766,7 +799,11 @@ fun LocalPlaylistScreen(
                                 .focusRequester(focusRequester),
                     )
                 } else if (showTopBarTitle) {
-                    Text(playlist?.playlist?.name.orEmpty())
+                    Text(
+                        text = playlist?.playlist?.name.orEmpty(),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             },
             navigationIcon = {
@@ -1024,7 +1061,10 @@ fun LocalPlaylistHeader(
             modifier
                 .fillMaxWidth()
                 .background(spotifyHeaderGradient(headerTint))
-                .padding(top = 8.dp, bottom = 12.dp),
+                .padding(
+                    top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + AppBarHeight + 8.dp,
+                    bottom = 12.dp,
+                ),
     ) {
         if (showEditNoteDialog) {
             ActionPromptDialog(
@@ -1062,7 +1102,9 @@ fun LocalPlaylistHeader(
             when (playlist.thumbnails.size) {
                 0 -> {
                     Surface(
-                        modifier = Modifier.size(220.dp),
+                        modifier = Modifier
+                            .size(220.dp)
+                            .shadow(16.dp, RoundedCornerShape(4.dp)),
                         shape = RoundedCornerShape(4.dp),
                         color = SpotifyColors.SurfaceElevated,
                     ) {
@@ -1082,7 +1124,9 @@ fun LocalPlaylistHeader(
 
                 1 -> {
                     Surface(
-                        modifier = Modifier.size(220.dp),
+                        modifier = Modifier
+                            .size(220.dp)
+                            .shadow(16.dp, RoundedCornerShape(4.dp)),
                         shape = RoundedCornerShape(4.dp),
                     ) {
                         AsyncImage(
@@ -1144,7 +1188,9 @@ fun LocalPlaylistHeader(
 
                 else -> {
                     Surface(
-                        modifier = Modifier.size(220.dp),
+                        modifier = Modifier
+                            .size(220.dp)
+                            .shadow(16.dp, RoundedCornerShape(4.dp)),
                         shape = RoundedCornerShape(4.dp),
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {

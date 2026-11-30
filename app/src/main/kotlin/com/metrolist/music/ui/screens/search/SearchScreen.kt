@@ -125,6 +125,7 @@ fun SearchScreen(
     var isHandlingScrollToTop by remember { mutableStateOf(false) }
 
     val moodAndGenresList by moodsViewModel.moodAndGenres.collectAsStateWithLifecycle()
+    val categoryThumbnails by moodsViewModel.categoryThumbnails.collectAsStateWithLifecycle()
     val configuration = LocalConfiguration.current
     val columns = if (configuration.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
@@ -286,8 +287,8 @@ fun SearchScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
-                    .height(48.dp)
-                    .clip(RoundedCornerShape(6.dp))
+                    .height(44.dp)
+                    .clip(RoundedCornerShape(4.dp))
                     .background(Color.White)
                     .clickable { isSearchActive = true }
                     .padding(horizontal = 14.dp),
@@ -301,7 +302,7 @@ fun SearchScreen(
                         painter = painterResource(R.drawable.search),
                         contentDescription = null,
                         tint = Color(0xFF121212),
-                        modifier = Modifier.size(22.dp),
+                        modifier = Modifier.size(20.dp),
                     )
                     Text(
                         text = stringResource(
@@ -323,10 +324,10 @@ fun SearchScreen(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    top = 16.dp,
+                    top = 14.dp,
                     bottom = bottomPadding.calculateBottomPadding() + 16.dp,
                 ),
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
                 item(key = "browse_all_title") {
@@ -337,21 +338,23 @@ fun SearchScreen(
                             fontSize = 16.sp,
                         ),
                         color = Color.White,
-                        modifier = Modifier.padding(bottom = 4.dp),
+                        modifier = Modifier.padding(bottom = 2.dp),
                     )
                 }
 
                 item(key = "quick_discover_row") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SpotifyCategoryCard(
                             title = stringResource(R.string.new_release_albums),
                             color = SpotifyCategoryColors[0],
+                            thumbnailUrl = categoryThumbnails["new_release"],
                             onClick = { navController.navigate("new_release") },
                             modifier = Modifier.weight(1f),
                         )
                         SpotifyCategoryCard(
                             title = stringResource(R.string.charts),
                             color = SpotifyCategoryColors[1],
+                            thumbnailUrl = categoryThumbnails["charts_screen"],
                             onClick = { navController.navigate("charts_screen") },
                             modifier = Modifier.weight(1f),
                         )
@@ -362,9 +365,9 @@ fun SearchScreen(
                 if (allCategories.isEmpty()) {
                     item(key = "browse_shimmer") {
                         ShimmerHost {
-                            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 repeat(4) {
-                                    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         repeat(columns) {
                                             TextPlaceholder(
                                                 height = MoodAndGenresButtonHeight,
@@ -385,12 +388,13 @@ fun SearchScreen(
                     ) { indexedRow ->
                         val rowIndex = indexedRow.index
                         val rowItems = indexedRow.value
-                        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowItems.forEachIndexed { colIndex, category ->
                                 val colorIdx = (rowIndex * columns + colIndex + 2) % SpotifyCategoryColors.size
                                 SpotifyCategoryCard(
                                     title = category.title,
                                     color = SpotifyCategoryColors[colorIdx],
+                                    thumbnailUrl = categoryThumbnails[MoodAndGenresViewModel.categoryKey(category.endpoint)],
                                     onClick = {
                                         navController.navigate("youtube_browse/${category.endpoint.browseId}?params=${category.endpoint.params}")
                                     },

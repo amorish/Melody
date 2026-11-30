@@ -261,7 +261,7 @@ fun YouTubeSelectionSongMenu(
                     },
                     if (!isGuest) {
                         Material3MenuItemData(
-                            icon = { Icon(painterResource(R.drawable.queue_music), null) },
+                            icon = { Icon(painterResource(R.drawable.add_to_queue), null) },
                             title = { Text(stringResource(R.string.add_to_queue)) },
                             onClick = {
                                 playerConnection.addToQueue(songSelection.map { it.toMediaItem() })

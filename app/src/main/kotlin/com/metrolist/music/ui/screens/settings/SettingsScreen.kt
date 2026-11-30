@@ -74,97 +74,83 @@ fun SettingsScreen(
             )
         )
 
-        // User Interface Section
         Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_ui),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.palette),
-                    title = { Text(stringResource(R.string.appearance)) },
-                    onClick = { navController.navigate("settings/appearance") }
-                )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Player & Content Section (moved up and combined with content)
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_player_content),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.play),
-                    title = { Text(stringResource(R.string.player_and_audio)) },
-                    onClick = { navController.navigate("settings/player") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.language),
-                    title = { Text(stringResource(R.string.content)) },
-                    onClick = { navController.navigate("settings/content") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.translate),
-                    title = { Text(stringResource(R.string.ai_lyrics_translation)) },
-                    onClick = { navController.navigate("settings/ai") }
-                )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Android Auto Section — only shown if Android Auto is installed
-        if (hasAndroidAuto) {
-            Material3SettingsGroup(
-                title = "Android Auto",
-                items = listOf(
+            items = buildList {
+                add(
                     Material3SettingsItem(
-                        icon = painterResource(R.drawable.ic_android_auto),
-                        title = { Text(stringResource(R.string.android_auto)) },
-                        onClick = { navController.navigate("settings/android_auto") }
+                        icon = painterResource(R.drawable.palette),
+                        title = { Text(stringResource(R.string.appearance)) },
+                        description = {
+                            Text("${stringResource(R.string.theme)} • ${stringResource(R.string.dark_theme)}")
+                        },
+                        onClick = { navController.navigate("settings/appearance") }
                     )
                 )
-            )
-
-            Spacer(modifier = Modifier.height(16.dp))
-        }
-        
-        // Privacy & Security Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_privacy),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.security),
-                    title = { Text(stringResource(R.string.privacy)) },
-                    onClick = { navController.navigate("settings/privacy") }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.play),
+                        title = { Text(stringResource(R.string.player_and_audio)) },
+                        description = {
+                            Text("${stringResource(R.string.audio_quality)} • ${stringResource(R.string.lyrics)}")
+                        },
+                        onClick = { navController.navigate("settings/player") }
+                    )
                 )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Storage & Data Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_storage),
-            items = listOf(
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.storage),
-                    title = { Text(stringResource(R.string.storage)) },
-                    onClick = { navController.navigate("settings/storage") }
-                ),
-                Material3SettingsItem(
-                    icon = painterResource(R.drawable.restore),
-                    title = { Text(stringResource(R.string.backup_restore)) },
-                    onClick = { navController.navigate("settings/backup_restore") }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.language),
+                        title = { Text(stringResource(R.string.content)) },
+                        description = {
+                            Text("${stringResource(R.string.spotify_integration)} • ${stringResource(R.string.hide_explicit)}")
+                        },
+                        onClick = { navController.navigate("settings/content") }
+                    )
                 )
-            )
-        )
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // System & About Section
-        Material3SettingsGroup(
-            title = stringResource(R.string.settings_section_system),
-            items = buildList {
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.translate),
+                        title = { Text(stringResource(R.string.ai_lyrics_translation)) },
+                        description = { Text(stringResource(R.string.lyrics)) },
+                        onClick = { navController.navigate("settings/ai") }
+                    )
+                )
+                if (hasAndroidAuto) {
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.ic_android_auto),
+                            title = { Text(stringResource(R.string.android_auto)) },
+                            onClick = { navController.navigate("settings/android_auto") }
+                        )
+                    )
+                }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.security),
+                        title = { Text(stringResource(R.string.privacy)) },
+                        description = {
+                            Text("${stringResource(R.string.listen_history)} • ${stringResource(R.string.crash_reporting)}")
+                        },
+                        onClick = { navController.navigate("settings/privacy") }
+                    )
+                )
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.storage),
+                        title = { Text(stringResource(R.string.storage)) },
+                        description = {
+                            Text("${stringResource(R.string.cache)} • ${stringResource(R.string.action_download)}")
+                        },
+                        onClick = { navController.navigate("settings/storage") }
+                    )
+                )
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.restore),
+                        title = { Text(stringResource(R.string.backup_restore)) },
+                        description = { Text(stringResource(R.string.restore)) },
+                        onClick = { navController.navigate("settings/backup_restore") }
+                    )
+                )
                 if (isAndroid12OrLater) {
                     add(
                         Material3SettingsItem(
@@ -223,13 +209,17 @@ fun SettingsScreen(
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.newspaper),
                         title = { Text(stringResource(R.string.changelog)) },
+                        description = { Text("v${BuildConfig.VERSION_NAME}") },
                         onClick = { showChangelog.value = true }
                     )
                 )
                 add(
                     Material3SettingsItem(
-                        icon = painterResource(R.drawable.info),
+                        icon = painterResource(R.drawable.about),
                         title = { Text(stringResource(R.string.about)) },
+                        description = {
+                            Text("v${BuildConfig.VERSION_NAME} • ${stringResource(R.string.credits_license_name)}")
+                        },
                         onClick = { navController.navigate("settings/about") }
                     )
                 )

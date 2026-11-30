@@ -6,6 +6,7 @@
 package com.metrolist.music.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -15,13 +16,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -43,8 +47,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.toMutableStateList
@@ -62,6 +68,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -88,6 +95,7 @@ import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.LocalSyncUtils
 import com.metrolist.music.R
+import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.HideExplicitKey
 import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.db.entities.PlaylistEntity
@@ -196,10 +204,35 @@ fun OnlinePlaylistScreen(
         BackHandler(onBack = onExitSelectionMode)
     }
 
+    val density = LocalDensity.current
+    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
+    val isScrolledPastHeader by remember {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 ||
+                lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
+        }
+    }
+    val showSolidTopBar = inSelectMode || isSearching || isScrolledPastHeader || playlist == null || songs.isEmpty()
+    val topAppBarContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+        } else {
+            Color.Transparent
+        },
+        label = "topAppBarContainerColor",
+    )
+    val topAppBarContentColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
+        label = "topAppBarContentColor",
+    )
+
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues(),
+            contentPadding = LocalPlayerAwareWindowInsets.current
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                .union(WindowInsets.ime)
+                .asPaddingValues(),
         ) {
             if (playlist == null || songs.isEmpty()) {
                 if (isLoading) {
@@ -347,6 +380,12 @@ fun OnlinePlaylistScreen(
         }
 
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = topAppBarContainerColor,
+                navigationIconContentColor = topAppBarContentColor,
+                actionIconContentColor = topAppBarContentColor,
+                titleContentColor = topAppBarContentColor,
+            ),
             title = {
                 if (inSelectMode) {
                     Text(
@@ -384,8 +423,12 @@ fun OnlinePlaylistScreen(
                                 .fillMaxWidth()
                                 .focusRequester(focusRequester),
                     )
-                } else if (lazyListState.firstVisibleItemIndex > 0) {
-                    Text(playlist?.title ?: "")
+                } else if (isScrolledPastHeader) {
+                    Text(
+                        text = playlist?.title ?: "",
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             },
             navigationIcon = {
@@ -493,7 +536,10 @@ private fun OnlinePlaylistHeader(
             modifier
                 .fillMaxWidth()
                 .background(spotifyHeaderGradient(headerTint))
-                .padding(top = 8.dp, bottom = 12.dp),
+                .padding(
+                    top = WindowInsets.systemBars.asPaddingValues().calculateTopPadding() + AppBarHeight + 8.dp,
+                    bottom = 12.dp,
+                ),
     ) {
         Box(
             modifier = Modifier.fillMaxWidth(),
@@ -505,6 +551,7 @@ private fun OnlinePlaylistHeader(
                 contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .size(230.dp)
+                    .shadow(16.dp, RoundedCornerShape(4.dp))
                     .clip(RoundedCornerShape(4.dp)),
             )
         }

@@ -1,37 +1,14 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24.0dip"
-    android:height="24.0dip"
-    android:viewportWidth="30.0"
-    android:viewportHeight="30.0">
-    <path android:pathData="M0,0h30v30h-30z M 0,0" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M9.5,6L20.432,6"
-        android:strokeWidth="2.5"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M11,23.052L19.03,23.052"
-        android:strokeWidth="2.5"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M6.694,14.526L23.238,14.526"
-        android:strokeWidth="2.5"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M4.500,18.802L25.577,18.802"
-        android:strokeWidth="2.0"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
-    <path
-        android:fillColor="@android:color/white"
-        android:pathData="M4.500,10.252L25.577,10.252"
-        android:strokeWidth="2.0"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="72.49"
+    android:viewportHeight="72.49">
+    <group
+        android:translateX="7.97"
+        android:translateY="9.37">
+        <path
+            android:fillColor="@android:color/white"
+            android:fillType="evenOdd"
+            android:pathData="M25.4165 14.1999L2.4761 38.4638C-0.9593 42.0843 -0.7969 47.6284 2.8198 51.0674C6.446 54.5155 12.2765 54.6608 16.084 51.4033L41.6009 29.5894C45.5134 29.6166 49.3879 28.2555 52.2507 25.5061C58.1671 19.8983 57.9763 10.525 51.6781 4.5815C45.4659 -1.3529 35.608 -1.5253 29.7106 4.0824C26.8192 6.8318 25.3878 10.4796 25.4165 14.1999ZM37.259 26.6947L12.6293 47.7554C10.8639 49.2617 8.1538 49.1983 6.4743 47.5922C4.7948 45.9952 4.7284 43.4272 6.3125 41.7485C12.6775 35.0247 24.0429 23.0017 28.4612 18.3286L37.259 26.6947ZM42.4121 24.6531L30.6082 13.4286C30.7609 11.2599 31.6673 9.1728 33.3659 7.5576C37.307 3.8101 43.8818 4.0914 48.0519 8.0567C52.2507 12.0221 52.537 18.2831 48.6245 22.0307C46.8877 23.6368 44.6928 24.5079 42.4121 24.6531Z" />
+    </group>
 </vector>

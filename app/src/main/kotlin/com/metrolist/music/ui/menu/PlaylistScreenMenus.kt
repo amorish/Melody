@@ -170,7 +170,7 @@ fun LocalPlaylistMenu(
                         description = { Text(stringResource(R.string.add_to_queue_desc)) },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.queue_music),
+                                painter = painterResource(R.drawable.add_to_queue),
                                 contentDescription = null,
                             )
                         },
@@ -390,7 +390,7 @@ fun AutoPlaylistMenu(
                         description = { Text(stringResource(R.string.add_to_queue_desc)) },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.queue_music),
+                                painter = painterResource(R.drawable.add_to_queue),
                                 contentDescription = null,
                             )
                         },
@@ -570,7 +570,7 @@ fun TopPlaylistMenu(
                         description = { Text(stringResource(R.string.add_to_queue_desc)) },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.queue_music),
+                                painter = painterResource(R.drawable.add_to_queue),
                                 contentDescription = null,
                             )
                         },
@@ -734,7 +734,7 @@ fun CachePlaylistMenu(
                         description = { Text(stringResource(R.string.add_to_queue_desc)) },
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.queue_music),
+                                painter = painterResource(R.drawable.add_to_queue),
                                 contentDescription = null,
                             )
                         },

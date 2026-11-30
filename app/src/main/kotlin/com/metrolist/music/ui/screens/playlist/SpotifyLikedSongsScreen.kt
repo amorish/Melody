@@ -6,6 +6,7 @@
 package com.metrolist.music.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -13,12 +14,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -37,10 +42,12 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -51,10 +58,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.core.net.toUri
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
@@ -64,12 +73,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.SpotifyLikedSortDescendingKey
 import com.metrolist.music.constants.SpotifyLikedSortTypeKey
@@ -188,6 +199,29 @@ fun SpotifyLikedSongsScreen(
         query = TextFieldValue()
     }
 
+    val density = LocalDensity.current
+    val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    val headerScrollThresholdPx = remember(density) { with(density) { 210.dp.roundToPx() } }
+    val isScrolledPastHeader by remember {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 ||
+                lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
+        }
+    }
+    val showSolidTopBar = isSearching || isScrolledPastHeader
+    val topAppBarContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+        } else {
+            Color.Transparent
+        },
+        label = "topAppBarContainerColor",
+    )
+    val topAppBarContentColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
+        label = "topAppBarContentColor",
+    )
+
     PullToRefreshBox(
         state = pullRefreshState,
         isRefreshing = isRefreshing,
@@ -205,7 +239,9 @@ fun SpotifyLikedSongsScreen(
     ) {
         LazyColumn(
             state = lazyListState,
-            contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+            contentPadding = LocalPlayerAwareWindowInsets.current
+                .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                .asPaddingValues(),
         ) {
             // Header
             item(key = "header") {
@@ -213,7 +249,7 @@ fun SpotifyLikedSongsScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(spotifyHeaderGradient(SpotifyColors.LikedGradientStart))
-                        .padding(top = 12.dp, bottom = 8.dp),
+                        .padding(top = systemBarsTopPadding + AppBarHeight + 12.dp, bottom = 8.dp),
                 ) {
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -223,6 +259,7 @@ fun SpotifyLikedSongsScreen(
                             contentAlignment = Alignment.Center,
                             modifier = Modifier
                                 .size(180.dp)
+                                .shadow(16.dp, RoundedCornerShape(4.dp))
                                 .clip(RoundedCornerShape(4.dp))
                                 .background(
                                     Brush.linearGradient(
@@ -374,10 +411,14 @@ fun SpotifyLikedSongsScreen(
                 val isActive = currentSpotifyId != null && currentSpotifyId == track.id
                 ListItem(
                     title = track.name,
-                    subtitle = joinByBullet(
-                        track.artists.joinToString { it.name },
-                        makeTimeString((track.durationMs).toLong()),
-                    ),
+                    subtitle = if (track.durationMs > 0) {
+                        joinByBullet(
+                            track.artists.joinToString { it.name },
+                            makeTimeString((track.durationMs).toLong()),
+                        )
+                    } else {
+                        track.artists.joinToString { it.name }
+                    },
                     isActive = isActive,
                     thumbnailContent = {
                         ItemThumbnail(
@@ -425,6 +466,12 @@ fun SpotifyLikedSongsScreen(
         )
 
         TopAppBar(
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = topAppBarContainerColor,
+                navigationIconContentColor = topAppBarContentColor,
+                actionIconContentColor = topAppBarContentColor,
+                titleContentColor = topAppBarContentColor,
+            ),
             title = {
                 if (isSearching) {
                     TextField(
@@ -450,8 +497,12 @@ fun SpotifyLikedSongsScreen(
                             .fillMaxWidth()
                             .focusRequester(focusRequester),
                     )
-                } else {
-                    Text(stringResource(R.string.spotify_liked_songs))
+                } else if (isScrolledPastHeader) {
+                    Text(
+                        text = stringResource(R.string.spotify_liked_songs),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             },
             navigationIcon = {

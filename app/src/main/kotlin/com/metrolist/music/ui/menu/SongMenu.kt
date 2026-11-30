@@ -648,7 +648,7 @@ fun SongMenu(
                                 title = { Text(text = stringResource(R.string.suggest_to_host)) },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.queue_music),
+                                        painter = painterResource(R.drawable.add_to_queue),
                                         contentDescription = null,
                                     )
                                 },
@@ -712,7 +712,7 @@ fun SongMenu(
                                 description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.queue_music),
+                                        painter = painterResource(R.drawable.add_to_queue),
                                         contentDescription = null,
                                     )
                                 },
@@ -1200,7 +1200,7 @@ fun SongMenu(
                                 description = { Text(text = stringResource(R.string.details_desc)) },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.info),
+                                        painter = painterResource(R.drawable.song_credits),
                                         contentDescription = null,
                                     )
                                 },

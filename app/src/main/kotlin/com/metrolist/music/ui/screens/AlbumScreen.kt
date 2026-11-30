@@ -6,6 +6,7 @@
 package com.metrolist.music.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -28,6 +29,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Checkbox
@@ -41,9 +43,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -62,6 +66,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -81,6 +86,7 @@ import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.HideExplicitKey
 import com.metrolist.music.constants.HideVideoSongsKey
 import com.metrolist.music.db.entities.Album
@@ -196,8 +202,36 @@ fun AlbumScreen(
         }
     }
 
+    val lazyListState = rememberLazyListState()
+    val density = LocalDensity.current
+    val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
+    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
+    val isScrolledPastHeader by remember {
+        derivedStateOf {
+            lazyListState.firstVisibleItemIndex > 0 ||
+                lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
+        }
+    }
+    val showSolidTopBar =
+        inSelectMode || isScrolledPastHeader || albumWithSongs == null || albumWithSongs?.songs.isNullOrEmpty()
+    val topAppBarContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) {
+            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+        } else {
+            Color.Transparent
+        },
+        label = "topAppBarContainerColor",
+    )
+    val topAppBarContentColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
+        label = "topAppBarContentColor",
+    )
+
     LazyColumn(
-        contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+        state = lazyListState,
+        contentPadding = LocalPlayerAwareWindowInsets.current
+            .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+            .asPaddingValues(),
     ) {
         val albumWithSongs = albumWithSongs
         if (albumWithSongs != null && albumWithSongs.songs.isNotEmpty()) {
@@ -208,7 +242,7 @@ fun AlbumScreen(
                         Modifier
                             .fillMaxWidth()
                             .background(spotifyHeaderGradient(headerTint))
-                            .padding(top = 8.dp, bottom = 12.dp),
+                            .padding(top = systemBarsTopPadding + AppBarHeight + 8.dp, bottom = 12.dp),
                 ) {
                     // Album Thumbnail - Large centered crisp artwork
                     Box(
@@ -221,6 +255,7 @@ fun AlbumScreen(
                             contentScale = ContentScale.Crop,
                             modifier = Modifier
                                 .size(230.dp)
+                                .shadow(16.dp, RoundedCornerShape(4.dp))
                                 .clip(RoundedCornerShape(4.dp)),
                         )
                     }
@@ -495,10 +530,16 @@ fun AlbumScreen(
     }
 
     TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = topAppBarContainerColor,
+            navigationIconContentColor = topAppBarContentColor,
+            actionIconContentColor = topAppBarContentColor,
+            titleContentColor = topAppBarContentColor,
+        ),
         title = {
             if (inSelectMode) {
                 Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))
-            } else {
+            } else if (isScrolledPastHeader) {
                 Text(
                     text = albumWithSongs?.album?.title.orEmpty(),
                     style = MaterialTheme.typography.titleLarge,

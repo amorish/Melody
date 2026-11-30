@@ -2109,10 +2109,7 @@ fun HomeScreen(
 
                                 item(key = "account_playlists_list") {
                                     LazyRow(
-                                        contentPadding =
-                                            WindowInsets.systemBars
-                                                .only(WindowInsetsSides.Horizontal)
-                                                .asPaddingValues(),
+                                        contentPadding = PaddingValues(horizontal = 10.dp),
                                     ) {
                                         items(
                                             items = accountPlaylists.distinctBy { it.id },
@@ -2464,10 +2461,7 @@ fun HomeScreen(
                                 } else {
                                     item(key = "home_section_list_${section.index}") {
                                         LazyRow(
-                                            contentPadding =
-                                                WindowInsets.systemBars
-                                                    .only(WindowInsetsSides.Horizontal)
-                                                    .asPaddingValues(),
+                                            contentPadding = PaddingValues(horizontal = 10.dp),
                                         ) {
                                             items(
                                                 items = sectionData.items.distinctBy { it.id },

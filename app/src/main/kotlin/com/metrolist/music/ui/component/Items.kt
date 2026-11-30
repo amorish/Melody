@@ -107,6 +107,8 @@ import com.metrolist.music.constants.CropAlbumArtKey
 import com.metrolist.music.constants.GridItemSize
 import com.metrolist.music.constants.GridItemsSizeKey
 import com.metrolist.music.constants.GridThumbnailHeight
+import com.metrolist.music.constants.LibraryListItemHeight
+import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.SmallGridThumbnailHeight
@@ -260,18 +262,21 @@ inline fun ListItem(
     isSelected: Boolean? = false,
     isActive: Boolean = false,
     isAvailable: Boolean = true,
+    itemHeight: Dp = ListItemHeight,
+    thumbnailSize: Dp = ListThumbnailSize,
+    titleColor: Color = Color.Unspecified,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = if (isSelected == true) {
             modifier
-                .height(ListItemHeight)
+                .height(itemHeight)
                 .padding(horizontal = 8.dp)
                 .clip(RoundedCornerShape(8.dp))
                 .background(color = SpotifyColors.Green.copy(alpha = 0.16f))
         } else {
             modifier
-                .height(ListItemHeight)
+                .height(itemHeight)
                 .padding(horizontal = 8.dp)
         }
     ) {
@@ -283,7 +288,7 @@ inline fun ListItem(
             if (!isAvailable) {
                 Box(
                     modifier = Modifier
-                        .size(ListThumbnailSize)
+                        .size(thumbnailSize)
                         .align(Alignment.Center)
                         .background(
                             Color.Black.copy(alpha = 0.25f),
@@ -295,7 +300,7 @@ inline fun ListItem(
                         contentDescription = null,
                         tint = Color.White,
                         modifier = Modifier
-                            .size(ListThumbnailSize / 2)
+                            .size(thumbnailSize / 2)
                             .align(Alignment.Center)
                             .graphicsLayer { alpha = 1f }
                     )
@@ -311,7 +316,11 @@ inline fun ListItem(
                 text = title,
                 style = MaterialTheme.typography.bodyMedium,
                 fontWeight = FontWeight.Bold,
-                color = if (isActive) SpotifyColors.Green else Color.Unspecified,
+                color = when {
+                    isActive -> SpotifyColors.Green
+                    titleColor != Color.Unspecified -> titleColor
+                    else -> Color.Unspecified
+                },
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
@@ -337,6 +346,9 @@ fun ListItem(
     trailingContent: @Composable RowScope.() -> Unit = {},
     isSelected: Boolean? = false,
     isActive: Boolean = false,
+    itemHeight: Dp = ListItemHeight,
+    thumbnailSize: Dp = ListThumbnailSize,
+    titleColor: Color = Color.Unspecified,
 ) = ListItem(
     title = title,
     subtitle = {
@@ -355,7 +367,10 @@ fun ListItem(
     trailingContent = trailingContent,
     modifier = modifier,
     isSelected = isSelected,
-    isActive = isActive
+    isActive = isActive,
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
+    titleColor = titleColor,
 )
 
 @Composable
@@ -368,6 +383,9 @@ fun ListItem(
     trailingContent: @Composable RowScope.() -> Unit = {},
     isSelected: Boolean? = false,
     isActive: Boolean = false,
+    itemHeight: Dp = ListItemHeight,
+    thumbnailSize: Dp = ListThumbnailSize,
+    titleColor: Color = Color.Unspecified,
 ) = ListItem(
     title = title,
     subtitle = {
@@ -387,7 +405,10 @@ fun ListItem(
     trailingContent = trailingContent,
     modifier = modifier,
     isSelected = isSelected,
-    isActive = isActive
+    isActive = isActive,
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
+    titleColor = titleColor,
 )
 
 @Composable
@@ -404,11 +425,11 @@ fun GridItem(
     Column(
         modifier = if (fillMaxWidth) {
             modifier
-                .padding(12.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp)
                 .fillMaxWidth()
         } else {
             modifier
-                .padding(12.dp)
+                .padding(horizontal = 6.dp, vertical = 8.dp)
                 .width(gridHeight * thumbnailRatio)
         }
     ) {
@@ -652,6 +673,8 @@ fun ArtistListItem(
         }
     },
     trailingContent: @Composable RowScope.() -> Unit = {},
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) = ListItem(
     title = artist.artist.name,
     subtitle = if (artist.songCount > 0) pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount) else null,
@@ -666,11 +689,13 @@ fun ArtistListItem(
                 .build(),
             contentDescription = null,
             modifier = Modifier
-                .size(ListThumbnailSize)
+                .size(thumbnailSize)
                 .clip(CircleShape),
         )
     },
     trailingContent = trailingContent,
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
     modifier = modifier,
 )
 
@@ -749,6 +774,8 @@ fun AlbumListItem(
     isActive: Boolean = false,
     isPlaying: Boolean = false,
     trailingContent: @Composable RowScope.() -> Unit = {},
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) = ListItem(
     title = album.album.title,
     subtitle = {
@@ -771,10 +798,12 @@ fun AlbumListItem(
             isActive = isActive,
             isPlaying = isPlaying,
             shape = RoundedCornerShape(ThumbnailCornerRadius),
-            modifier = Modifier.size(ListThumbnailSize)
+            modifier = Modifier.size(thumbnailSize)
         )
     },
     trailingContent = trailingContent,
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
     modifier = modifier
 )
 
@@ -961,10 +990,14 @@ fun PlaylistListItem(
 
         Icon.Download(downloadState)
     },
-    trailingContent: @Composable RowScope.() -> Unit = {}
+    trailingContent: @Composable RowScope.() -> Unit = {},
+    subtitleOverride: String? = null,
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
+    titleColor: Color = Color.Unspecified,
 ) = ListItem(
     title = playlist.playlist.name,
-    subtitle = if (autoPlaylist) {
+    subtitle = subtitleOverride ?: if (autoPlaylist) {
         ""
     } else {
         if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null) {
@@ -985,18 +1018,21 @@ fun PlaylistListItem(
     thumbnailContent = {
         PlaylistThumbnail(
             thumbnails = playlist.thumbnails,
-            size = ListThumbnailSize,
+            size = thumbnailSize,
             placeHolder = {
                 SpotifyPlaylistPlaceholderCover(
                     name = playlist.playlist.name,
                     autoPlaylist = autoPlaylist,
-                    iconSize = ListThumbnailSize / 2,
+                    iconSize = thumbnailSize * 0.45f,
                 )
             },
             shape = RoundedCornerShape(ThumbnailCornerRadius)
         )
     },
     trailingContent = trailingContent,
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
+    titleColor = titleColor,
     modifier = modifier
 )
 
@@ -1034,19 +1070,22 @@ fun PlaylistGridItem(
         Icon.Download(downloadState)
     },
     fillMaxWidth: Boolean = false,
+    subtitleOverride: String? = null,
+    titleColor: Color = Color.Unspecified,
 ) = GridItem(
     title = {
         Text(
             text = playlist.playlist.name,
-            style = MaterialTheme.typography.bodyLarge,
+            style = if (fillMaxWidth) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            color = titleColor,
+            maxLines = if (fillMaxWidth) 2 else 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.basicMarquee().fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
         )
     },
     subtitle = {
-        val subtitle = if (autoPlaylist) {
+        val subtitle = subtitleOverride ?: if (autoPlaylist) {
             ""
         } else {
             if (playlist.songCount == 0 && playlist.playlist.remoteSongCount != null) {
@@ -1063,13 +1102,15 @@ fun PlaylistGridItem(
                 )
             }
         }
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.secondary,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis
-        )
+        if (subtitle.isNotEmpty()) {
+            Text(
+                text = subtitle,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.secondary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
     },
     badges = badges,
     thumbnailContent = {
@@ -1081,7 +1122,7 @@ fun PlaylistGridItem(
                 SpotifyPlaylistPlaceholderCover(
                     name = playlist.playlist.name,
                     autoPlaylist = autoPlaylist,
-                    iconSize = width / 2,
+                    iconSize = width * 0.42f,
                 )
             },
             shape = RoundedCornerShape(ThumbnailCornerRadius)
@@ -1901,7 +1942,7 @@ fun SwipeToSongBox(
                     Alignment.CenterStart
                 ) else
                 Quadruple(
-                    R.drawable.queue_music,
+                    R.drawable.add_to_queue,
                     MaterialTheme.colorScheme.primary,
                     MaterialTheme.colorScheme.onPrimary,
                     Alignment.CenterEnd

@@ -125,7 +125,6 @@ private val upstreamCollaborators = listOf(
 )
 
 private val communityLinks = listOf(
-    CommunityLink(R.string.credits_discord, R.drawable.discord, "https://discord.gg/sAErRUVbsK"),
     CommunityLink(R.string.credits_view_repo, R.drawable.github, "https://github.com/amorish/Melody"),
     CommunityLink(R.string.credits_license_name, R.drawable.info, "https://github.com/amorish/Melody/blob/main/LICENSE")
 )

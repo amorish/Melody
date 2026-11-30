@@ -63,6 +63,8 @@ import com.metrolist.music.constants.GridItemSize
 import com.metrolist.music.constants.GridItemsSizeKey
 import com.metrolist.music.constants.GridThumbnailHeight
 import com.metrolist.music.constants.HideExplicitKey
+import com.metrolist.music.constants.LibraryListItemHeight
+import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.LibraryViewType
 import com.metrolist.music.constants.YtmSyncKey
 import com.metrolist.music.extensions.matchesNormalizedQuery
@@ -298,6 +300,8 @@ fun LibraryAlbumsScreen(
                                 album = album,
                                 isActive = album.id == mediaMetadata?.album?.id,
                                 isPlaying = isPlaying,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .animateItem(),
@@ -312,9 +316,10 @@ fun LibraryAlbumsScreen(
                     state = lazyGridState,
                     columns =
                         GridCells.Adaptive(
-                            minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
+                            minSize = if (gridItemSize == GridItemSize.BIG) 104.dp else 84.dp,
                         ),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
                     item(
                         key = "filter",

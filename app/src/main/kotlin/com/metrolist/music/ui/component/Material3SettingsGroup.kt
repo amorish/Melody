@@ -6,9 +6,7 @@
 package com.metrolist.music.ui.component
 
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -21,8 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ProvideTextStyle
@@ -38,9 +34,9 @@ import androidx.compose.ui.unit.sp
 import com.metrolist.music.ui.theme.SpotifyColors
 
 /**
- * A Material 3 Expressive style settings group component
- * @param title The title of the settings group
- * @param items List of settings items to display
+ * A flat Spotify-style settings section component.
+ * @param title Optional subtle section heading shown above the rows.
+ * @param items List of settings items to display.
  */
 @Composable
 fun Material3SettingsGroup(
@@ -52,55 +48,34 @@ fun Material3SettingsGroup(
         modifier = Modifier
             .fillMaxWidth()
     ) {
-        // Section title
         title?.let {
             Text(
                 text = it,
                 style = MaterialTheme.typography.titleSmall.copy(
                     fontWeight = FontWeight.Bold,
-                    fontSize = 14.sp,
+                    fontSize = 13.sp,
                 ),
-                color = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.padding(bottom = 8.dp, top = 8.dp)
+                color = if (useLowContrast) {
+                    SpotifyColors.TextMuted
+                } else {
+                    SpotifyColors.TextSecondary
+                },
+                modifier = Modifier.padding(start = 4.dp, end = 4.dp, top = 12.dp, bottom = 4.dp)
             )
         }
 
-        // Settings items
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
-            items.forEachIndexed { index, item ->
-                val shape = when {
-                    items.size == 1 -> RoundedCornerShape(12.dp)
-                    index == 0 -> RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
-                    index == items.size - 1 -> RoundedCornerShape(topStart = 4.dp, topEnd = 4.dp, bottomStart = 12.dp, bottomEnd = 12.dp)
-                    else -> RoundedCornerShape(4.dp)
-                }
-
-                Card(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .animateContentSize(),
-                    shape = shape,
-                    colors = CardDefaults.cardColors(
-                        containerColor = if (!useLowContrast) {
-                            SpotifyColors.SurfaceCard
-                        } else {
-                            SpotifyColors.SurfaceElevated
-                        }
-                    ),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
-                ) {
-                    Material3SettingsItemRow(item = item)
-                }
+            items.forEach { item ->
+                Material3SettingsItemRow(item = item)
             }
         }
     }
 }
 
 /**
- * Individual settings item row with Material 3 styling
+ * Individual flat settings item row matching Spotify's dark minimalist settings list.
  */
 @Composable
 private fun Material3SettingsItemRow(
@@ -109,17 +84,18 @@ private fun Material3SettingsItemRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
+            .clip(RoundedCornerShape(8.dp))
             .clickable(
                 enabled = item.enabled && item.onClick != null,
                 onClick = { item.onClick?.invoke() }
             )
-            .padding(horizontal = 20.dp, vertical = 16.dp),
+            .padding(horizontal = 4.dp, vertical = 14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Custom leading content or Icon with background
         if (item.leadingContent != null) {
             item.leadingContent.invoke()
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(18.dp))
         } else if (item.icon != null) {
             val iconTint = when {
                 !item.enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
@@ -127,7 +103,7 @@ private fun Material3SettingsItemRow(
                 else -> MaterialTheme.colorScheme.onSurface
             }
             Box(
-                modifier = Modifier.size(28.dp),
+                modifier = Modifier.size(26.dp),
                 contentAlignment = Alignment.Center
             ) {
                 if (item.showBadge) {
@@ -155,17 +131,17 @@ private fun Material3SettingsItemRow(
                 }
             }
 
-            Spacer(modifier = Modifier.width(16.dp))
+            Spacer(modifier = Modifier.width(18.dp))
         }
 
-        // Title and description
         Column(
             modifier = Modifier.weight(1f)
         ) {
-            // Title content
             ProvideTextStyle(
                 MaterialTheme.typography.titleMedium.copy(
-                    color = if (!item.enabled) 
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Medium,
+                    color = if (!item.enabled)
                         MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                     else
                         MaterialTheme.colorScheme.onSurface
@@ -174,15 +150,15 @@ private fun Material3SettingsItemRow(
                 item.title()
             }
 
-            // Description if provided
             item.description?.let { desc ->
                 Spacer(modifier = Modifier.height(2.dp))
                 ProvideTextStyle(
-                    MaterialTheme.typography.bodyMedium.copy(
+                    MaterialTheme.typography.bodySmall.copy(
+                        fontSize = 13.sp,
                         color = if (!item.enabled)
                             MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
                         else
-                            MaterialTheme.colorScheme.onSurfaceVariant
+                            SpotifyColors.TextSecondary
                     )
                 ) {
                     desc()
@@ -190,7 +166,6 @@ private fun Material3SettingsItemRow(
             }
         }
 
-        // Trailing content
         item.trailingContent?.let { trailing ->
             Spacer(modifier = Modifier.width(8.dp))
             trailing()

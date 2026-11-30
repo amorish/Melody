@@ -51,6 +51,7 @@ import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -65,6 +66,8 @@ import com.metrolist.music.constants.CONTENT_TYPE_PLAYLIST
 import com.metrolist.music.constants.GridItemSize
 import com.metrolist.music.constants.GridItemsSizeKey
 import com.metrolist.music.constants.GridThumbnailHeight
+import com.metrolist.music.constants.LibraryListItemHeight
+import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.LibraryViewType
 import com.metrolist.music.constants.MixSortDescendingKey
 import com.metrolist.music.constants.MixSortType
@@ -105,6 +108,7 @@ import com.metrolist.music.ui.menu.ArtistMenu
 import com.metrolist.music.ui.menu.PlaylistMenu
 import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
 import com.metrolist.music.ui.menu.SongMenu
+import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.LibraryMixViewModel
@@ -490,6 +494,8 @@ fun LibraryMixScreen(
                             PlaylistListItem(
                                 playlist = likedPlaylist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -508,6 +514,8 @@ fun LibraryMixScreen(
                             PlaylistListItem(
                                 playlist = downloadPlaylist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -527,6 +535,8 @@ fun LibraryMixScreen(
                             PlaylistListItem(
                                 playlist = cachedPlaylist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                 Modifier
                                     .fillMaxWidth()
@@ -546,6 +556,8 @@ fun LibraryMixScreen(
                             PlaylistListItem(
                                 playlist = topPlaylist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -564,6 +576,8 @@ fun LibraryMixScreen(
                             PlaylistListItem(
                                 playlist = uploadedPlaylist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -630,6 +644,10 @@ fun LibraryMixScreen(
                                     songThumbnails = emptyList(),
                                 ),
                                 autoPlaylist = true,
+                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
+                                titleColor = SpotifyColors.Green,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -660,6 +678,11 @@ fun LibraryMixScreen(
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
+                            val totalTracks = spotifyPlaylist.tracks?.total ?: 0
+                            val subtitle = joinByBullet(
+                                spotifyPlaylist.owner?.displayName,
+                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                            )
                             PlaylistListItem(
                                 playlist = Playlist(
                                     playlist = PlaylistEntity(
@@ -667,10 +690,13 @@ fun LibraryMixScreen(
                                         name = spotifyPlaylist.name,
                                         thumbnailUrl = thumbnailUrl,
                                     ),
-                                    songCount = 0,
+                                    songCount = totalTracks,
                                     songThumbnails = listOfNotNull(thumbnailUrl),
                                 ),
-                                autoPlaylist = true,
+                                autoPlaylist = subtitle.isEmpty(),
+                                subtitleOverride = subtitle.ifEmpty { null },
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -702,6 +728,8 @@ fun LibraryMixScreen(
                             is Playlist -> {
                                 PlaylistListItem(
                                     playlist = item,
+                                    thumbnailSize = LibraryListThumbnailSize,
+                                    itemHeight = LibraryListItemHeight,
                                     trailingContent = {
                                         IconButton(
                                             onClick = {
@@ -805,6 +833,8 @@ fun LibraryMixScreen(
                             is Artist -> {
                                 ArtistListItem(
                                     artist = item,
+                                    thumbnailSize = LibraryListThumbnailSize,
+                                    itemHeight = LibraryListItemHeight,
                                     trailingContent = {
                                         IconButton(
                                             onClick = {
@@ -849,6 +879,8 @@ fun LibraryMixScreen(
                                     album = item,
                                     isActive = item.id == mediaMetadata?.album?.id,
                                     isPlaying = isPlaying,
+                                    thumbnailSize = LibraryListThumbnailSize,
+                                    itemHeight = LibraryListItemHeight,
                                     trailingContent = {
                                         IconButton(
                                             onClick = {
@@ -911,9 +943,10 @@ fun LibraryMixScreen(
                     state = lazyGridState,
                     columns =
                         GridCells.Adaptive(
-                            minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
+                            minSize = if (gridItemSize == GridItemSize.BIG) 104.dp else 84.dp,
                         ),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
                     item(
                         key = "filter",
@@ -1096,6 +1129,8 @@ fun LibraryMixScreen(
                                 ),
                                 fillMaxWidth = true,
                                 autoPlaylist = true,
+                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                                titleColor = SpotifyColors.Green,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -1126,6 +1161,11 @@ fun LibraryMixScreen(
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
+                            val totalTracks = spotifyPlaylist.tracks?.total ?: 0
+                            val subtitle = joinByBullet(
+                                spotifyPlaylist.owner?.displayName,
+                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                            )
                             PlaylistGridItem(
                                 playlist = Playlist(
                                     playlist = PlaylistEntity(
@@ -1133,11 +1173,12 @@ fun LibraryMixScreen(
                                         name = spotifyPlaylist.name,
                                         thumbnailUrl = thumbnailUrl,
                                     ),
-                                    songCount = 0,
+                                    songCount = totalTracks,
                                     songThumbnails = listOfNotNull(thumbnailUrl),
                                 ),
                                 fillMaxWidth = true,
-                                autoPlaylist = true,
+                                autoPlaylist = subtitle.isEmpty(),
+                                subtitleOverride = subtitle.ifEmpty { null },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(

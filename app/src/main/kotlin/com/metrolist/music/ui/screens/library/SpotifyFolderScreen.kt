@@ -35,6 +35,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -42,12 +43,15 @@ import androidx.navigation.NavController
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.constants.CONTENT_TYPE_PLAYLIST
+import com.metrolist.music.constants.LibraryListItemHeight
+import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.db.entities.PlaylistEntity
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.PlaylistListItem
 import com.metrolist.music.ui.component.SpotifyFolderListItem
 import com.metrolist.music.ui.utils.backToMain
+import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.viewmodels.SpotifyViewModel
 import com.metrolist.spotify.SpotifyMapper
 import com.metrolist.spotify.models.SpotifyLibraryItem
@@ -123,6 +127,8 @@ fun SpotifyFolderScreen(
                                 val encodedName = URLEncoder.encode(item.folder.name, Charsets.UTF_8.name())
                                 SpotifyFolderListItem(
                                     folder = item.folder,
+                                    thumbnailSize = LibraryListThumbnailSize,
+                                    itemHeight = LibraryListItemHeight,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {
@@ -133,6 +139,11 @@ fun SpotifyFolderScreen(
                             is SpotifyLibraryItem.Playlist -> {
                                 val pl = item.playlist
                                 val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(pl)
+                                val totalTracks = pl.tracks?.total ?: 0
+                                val subtitle = joinByBullet(
+                                    pl.owner?.displayName,
+                                    totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                                )
                                 PlaylistListItem(
                                     playlist = Playlist(
                                         playlist = PlaylistEntity(
@@ -140,10 +151,13 @@ fun SpotifyFolderScreen(
                                             name = pl.name,
                                             thumbnailUrl = thumbnailUrl,
                                         ),
-                                        songCount = 0,
+                                        songCount = totalTracks,
                                         songThumbnails = listOfNotNull(thumbnailUrl),
                                     ),
-                                    autoPlaylist = true,
+                                    autoPlaylist = subtitle.isEmpty(),
+                                    subtitleOverride = subtitle.ifEmpty { null },
+                                    thumbnailSize = LibraryListThumbnailSize,
+                                    itemHeight = LibraryListItemHeight,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .clickable {

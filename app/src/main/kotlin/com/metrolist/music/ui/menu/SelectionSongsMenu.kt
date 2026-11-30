@@ -416,7 +416,7 @@ fun SelectionSongMenu(
                                     description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
                                     icon = {
                                         Icon(
-                                            painter = painterResource(R.drawable.queue_music),
+                                            painter = painterResource(R.drawable.add_to_queue),
                                             contentDescription = null,
                                         )
                                     },
@@ -850,7 +850,7 @@ fun SelectionMediaMetadataMenu(
                                         title = { Text(text = stringResource(R.string.add_to_queue)) },
                                         icon = {
                                             Icon(
-                                                painter = painterResource(R.drawable.queue_music),
+                                                painter = painterResource(R.drawable.add_to_queue),
                                                 contentDescription = null,
                                             )
                                         },

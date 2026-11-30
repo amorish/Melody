@@ -253,7 +253,7 @@ fun SpotifyTrackMenu(
                 description = { Text(text = stringResource(R.string.add_to_queue_desc)) },
                 icon = {
                     Icon(
-                        painter = painterResource(R.drawable.queue_music),
+                        painter = painterResource(R.drawable.add_to_queue),
                         contentDescription = null,
                     )
                 },
@@ -363,7 +363,7 @@ fun SpotifyTrackMenu(
                     description = { Text(text = stringResource(R.string.spotify_remove_from_playlist_desc)) },
                     icon = {
                         Icon(
-                            painter = painterResource(R.drawable.remove),
+                            painter = painterResource(R.drawable.hide_song),
                             contentDescription = null,
                         )
                     },

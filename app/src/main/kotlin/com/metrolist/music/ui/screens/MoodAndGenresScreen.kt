@@ -32,8 +32,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -44,6 +46,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.ui.component.IconButton
@@ -83,6 +86,7 @@ fun MoodAndGenresScreen(
     val itemsPerRow = if (localConfiguration.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
     val moodAndGenresList by viewModel.moodAndGenres.collectAsStateWithLifecycle()
+    val categoryThumbnails by viewModel.categoryThumbnails.collectAsStateWithLifecycle()
 
     LazyColumn(
         contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
@@ -121,6 +125,7 @@ fun MoodAndGenresScreen(
                                 SpotifyCategoryCard(
                                     title = item.title,
                                     color = cardColor,
+                                    thumbnailUrl = categoryThumbnails[MoodAndGenresViewModel.categoryKey(item.endpoint)],
                                     onClick = {
                                         navController.navigate("youtube_browse/${item.endpoint.browseId}?params=${item.endpoint.params}")
                                     },
@@ -169,6 +174,7 @@ fun SpotifyCategoryCard(
     color: Color,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailUrl: String? = null,
 ) {
     Box(
         modifier = modifier
@@ -180,8 +186,8 @@ fun SpotifyCategoryCard(
         Text(
             text = title,
             style = MaterialTheme.typography.titleMedium.copy(
-                fontSize = 15.sp,
-                lineHeight = 19.sp,
+                fontSize = 14.sp,
+                lineHeight = 18.sp,
                 fontWeight = FontWeight.Bold,
             ),
             color = Color.White,
@@ -189,25 +195,34 @@ fun SpotifyCategoryCard(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
                 .align(Alignment.TopStart)
-                .padding(start = 12.dp, top = 12.dp, end = 48.dp),
+                .padding(start = 12.dp, top = 10.dp, end = 62.dp),
         )
 
         Box(
             modifier = Modifier
                 .align(Alignment.BottomEnd)
-                .offset(x = 12.dp, y = 8.dp)
-                .size(64.dp)
+                .offset(x = 8.dp, y = 6.dp)
+                .size(58.dp)
                 .graphicsLayer { rotationZ = 24f }
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.Black.copy(alpha = 0.22f)),
+                .shadow(6.dp, RoundedCornerShape(4.dp))
+                .clip(RoundedCornerShape(4.dp))
+                .background(Color.Black.copy(alpha = 0.24f)),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
                 painter = painterResource(R.drawable.music_note),
                 contentDescription = null,
                 tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(30.dp),
+                modifier = Modifier.size(26.dp),
             )
+            if (!thumbnailUrl.isNullOrBlank()) {
+                AsyncImage(
+                    model = thumbnailUrl,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
         }
     }
 }
@@ -226,4 +241,4 @@ fun MoodAndGenresButton(
     )
 }
 
-val MoodAndGenresButtonHeight = 92.dp
+val MoodAndGenresButtonHeight = 76.dp

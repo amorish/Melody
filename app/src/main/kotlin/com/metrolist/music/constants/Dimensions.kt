@@ -26,11 +26,13 @@ val QueuePeekHeight = 56.dp
 val AppBarHeight = 56.dp
 
 val ListItemHeight = 64.dp
+val LibraryListItemHeight = 76.dp
 val SuggestionItemHeight = 56.dp
 val SearchFilterHeight = 48.dp
 val ListThumbnailSize = 52.dp
+val LibraryListThumbnailSize = 64.dp
 val SmallGridThumbnailHeight = 112.dp
-val GridThumbnailHeight = 148.dp
+val GridThumbnailHeight = 152.dp
 val AlbumThumbnailSize = 144.dp
 
 val ThumbnailCornerRadius = 4.dp

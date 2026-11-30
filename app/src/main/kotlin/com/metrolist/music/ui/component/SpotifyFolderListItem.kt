@@ -23,8 +23,10 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.metrolist.music.R
+import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.ThumbnailCornerRadius
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -39,6 +41,8 @@ import com.metrolist.spotify.models.SpotifyLibraryFolder
 fun SpotifyFolderListItem(
     folder: SpotifyLibraryFolder,
     modifier: Modifier = Modifier,
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) = ListItem(
     title = folder.name,
     subtitle = folder.totalChildren.takeIf { it > 0 }?.let { count ->
@@ -47,7 +51,7 @@ fun SpotifyFolderListItem(
     thumbnailContent = {
         Box(
             modifier = Modifier
-                .size(ListThumbnailSize)
+                .size(thumbnailSize)
                 .clip(RoundedCornerShape(ThumbnailCornerRadius))
                 .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
@@ -56,12 +60,12 @@ fun SpotifyFolderListItem(
                 painter = painterResource(R.drawable.folder),
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier
-                    .size(ListThumbnailSize)
-                    .padding(12.dp),
+                modifier = Modifier.size(thumbnailSize * 0.45f),
             )
         }
     },
+    itemHeight = itemHeight,
+    thumbnailSize = thumbnailSize,
     modifier = modifier,
 )
 
@@ -75,9 +79,9 @@ fun SpotifyFolderGridItem(
     title = {
         Text(
             text = folder.name,
-            style = MaterialTheme.typography.bodyLarge,
+            style = if (fillMaxWidth) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodyLarge,
             fontWeight = FontWeight.Bold,
-            maxLines = 1,
+            maxLines = if (fillMaxWidth) 2 else 1,
             overflow = TextOverflow.Ellipsis,
         )
     },
@@ -104,7 +108,7 @@ fun SpotifyFolderGridItem(
                 painter = painterResource(R.drawable.folder),
                 contentDescription = null,
                 tint = Color.White,
-                modifier = Modifier.padding(32.dp),
+                modifier = Modifier.size(36.dp),
             )
         }
     },

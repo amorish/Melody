@@ -59,6 +59,8 @@ import com.metrolist.music.constants.GridItemSize
 import com.metrolist.music.constants.GridItemsSizeKey
 import com.metrolist.music.constants.GridThumbnailHeight
 import com.metrolist.music.constants.InnerTubeCookieKey
+import com.metrolist.music.constants.LibraryListItemHeight
+import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.LibraryViewType
 import com.metrolist.music.constants.PlaylistSortDescendingKey
 import com.metrolist.music.constants.PlaylistSortType
@@ -89,6 +91,7 @@ import com.metrolist.music.ui.component.SpotifyFolderGridItem
 import com.metrolist.music.ui.component.SpotifyFolderListItem
 import com.metrolist.music.extensions.matchesNormalizedQuery
 import com.metrolist.music.extensions.normalizeForSearch
+import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.LibraryPlaylistsViewModel
@@ -478,6 +481,8 @@ fun LibraryPlaylistsScreen(
                             PlaylistListItem(
                                 playlist = item.playlist,
                                 autoPlaylist = true,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
@@ -491,6 +496,8 @@ fun LibraryPlaylistsScreen(
                                 menuState = menuState,
                                 coroutineScope = coroutineScope,
                                 playlist = item.playlist,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier = Modifier.animateItem(),
                             )
                         }
@@ -599,6 +606,10 @@ fun LibraryPlaylistsScreen(
                                     songThumbnails = emptyList(),
                                 ),
                                 autoPlaylist = true,
+                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
+                                titleColor = SpotifyColors.Green,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -636,6 +647,8 @@ fun LibraryPlaylistsScreen(
                             val encodedName = java.net.URLEncoder.encode(folder.name, Charsets.UTF_8.name())
                             SpotifyFolderListItem(
                                 folder = folder,
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -654,6 +667,11 @@ fun LibraryPlaylistsScreen(
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
+                            val totalTracks = spotifyPlaylist.tracks?.total ?: 0
+                            val subtitle = joinByBullet(
+                                spotifyPlaylist.owner?.displayName,
+                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                            )
                             PlaylistListItem(
                                 playlist = Playlist(
                                     playlist = PlaylistEntity(
@@ -661,10 +679,13 @@ fun LibraryPlaylistsScreen(
                                         name = spotifyPlaylist.name,
                                         thumbnailUrl = thumbnailUrl,
                                     ),
-                                    songCount = 0,
+                                    songCount = totalTracks,
                                     songThumbnails = listOfNotNull(thumbnailUrl),
                                 ),
-                                autoPlaylist = true,
+                                autoPlaylist = subtitle.isEmpty(),
+                                subtitleOverride = subtitle.ifEmpty { null },
+                                thumbnailSize = LibraryListThumbnailSize,
+                                itemHeight = LibraryListItemHeight,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -702,9 +723,10 @@ fun LibraryPlaylistsScreen(
                     state = lazyGridState,
                     columns =
                     GridCells.Adaptive(
-                        minSize = GridThumbnailHeight + if (gridItemSize == GridItemSize.BIG) 24.dp else (-24).dp,
+                        minSize = if (gridItemSize == GridItemSize.BIG) 104.dp else 84.dp,
                     ),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 ) {
                     item(
                         key = "filter",
@@ -828,6 +850,8 @@ fun LibraryPlaylistsScreen(
                                 ),
                                 fillMaxWidth = true,
                                 autoPlaylist = true,
+                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                                titleColor = SpotifyColors.Green,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -881,6 +905,11 @@ fun LibraryPlaylistsScreen(
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
+                            val totalTracks = spotifyPlaylist.tracks?.total ?: 0
+                            val subtitle = joinByBullet(
+                                spotifyPlaylist.owner?.displayName,
+                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                            )
                             PlaylistGridItem(
                                 playlist = Playlist(
                                     playlist = PlaylistEntity(
@@ -888,11 +917,12 @@ fun LibraryPlaylistsScreen(
                                         name = spotifyPlaylist.name,
                                         thumbnailUrl = thumbnailUrl,
                                     ),
-                                    songCount = 0,
+                                    songCount = totalTracks,
                                     songThumbnails = listOfNotNull(thumbnailUrl),
                                 ),
                                 fillMaxWidth = true,
-                                autoPlaylist = true,
+                                autoPlaylist = subtitle.isEmpty(),
+                                subtitleOverride = subtitle.ifEmpty { null },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(

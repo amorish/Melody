@@ -34,6 +34,7 @@ import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -172,6 +173,7 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.Lyrics
 import com.metrolist.music.ui.component.PlayerSliderTrack
 import com.metrolist.music.ui.component.ResizableIconButton
+import com.metrolist.music.ui.component.SpotifySliderThumb
 import com.metrolist.music.ui.component.SquigglySlider
 import com.metrolist.music.ui.component.WavySlider
 import com.metrolist.music.ui.component.rememberBottomSheetState
@@ -1194,10 +1196,15 @@ fun BottomSheetPlayer(
                 }
             }
 
-            Spacer(Modifier.height(24.dp))
+            Spacer(Modifier.height(14.dp))
 
             when (sliderStyle) {
                 SliderStyle.DEFAULT -> {
+                    val defaultSliderColors =
+                        PlayerSliderColors.getSliderColors(textButtonColor, playerBackground, useDarkTheme)
+                    val defaultSliderInteractionSource = remember { MutableInteractionSource() }
+                    val isDefaultSliderPressed by defaultSliderInteractionSource.collectIsPressedAsState()
+                    val isDefaultSliderDragged by defaultSliderInteractionSource.collectIsDraggedAsState()
                     Slider(
                         value = (sliderPosition ?: effectivePosition).toFloat(),
                         valueRange = 0f..(if (duration == C.TIME_UNSET) 0f else duration.toFloat()),
@@ -1221,7 +1228,21 @@ fun BottomSheetPlayer(
                             }
                         },
                         enabled = !isListenTogetherGuest,
-                        colors = PlayerSliderColors.getSliderColors(textButtonColor, playerBackground, useDarkTheme),
+                        colors = defaultSliderColors,
+                        interactionSource = defaultSliderInteractionSource,
+                        thumb = {
+                            SpotifySliderThumb(
+                                color = textButtonColor,
+                                isDragging = isDefaultSliderPressed || isDefaultSliderDragged,
+                            )
+                        },
+                        track = { sliderState ->
+                            PlayerSliderTrack(
+                                sliderState = sliderState,
+                                colors = defaultSliderColors,
+                                trackHeight = 3.5.dp,
+                            )
+                        },
                         modifier = Modifier.padding(horizontal = PlayerHorizontalPadding),
                     )
                 }
@@ -1312,7 +1333,9 @@ fun BottomSheetPlayer(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            if (sliderStyle == SliderStyle.WAVY) {
+                Spacer(Modifier.height(4.dp))
+            }
 
             Row(
                 horizontalArrangement = Arrangement.SpaceBetween,

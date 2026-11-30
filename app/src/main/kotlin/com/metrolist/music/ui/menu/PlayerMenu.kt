@@ -802,7 +802,7 @@ fun PlayerMenu(
                                 description = { Text(text = stringResource(R.string.details_desc)) },
                                 icon = {
                                     Icon(
-                                        painter = painterResource(R.drawable.info),
+                                        painter = painterResource(R.drawable.song_credits),
                                         contentDescription = null,
                                         modifier = Modifier.size(24.dp),
                                     )

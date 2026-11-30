@@ -13,10 +13,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.Dp
 import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.music.LocalNavController
 import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.music.R
+import com.metrolist.music.constants.ListItemHeight
+import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.db.entities.Album
 import com.metrolist.music.db.entities.Artist
 import com.metrolist.music.db.entities.Playlist
@@ -32,11 +35,15 @@ fun LibraryArtistListItem(
     menuState: MenuState,
     coroutineScope: CoroutineScope,
     artist: Artist,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) {
     val navController = LocalNavController.current
     ArtistListItem(
         artist = artist,
+        thumbnailSize = thumbnailSize,
+        itemHeight = itemHeight,
         trailingContent = {
             androidx.compose.material3.IconButton(
                 onClick = {
@@ -100,13 +107,17 @@ fun LibraryAlbumListItem(
     menuState: MenuState,
     album: Album,
     isActive: Boolean = false,
-    isPlaying: Boolean = false
+    isPlaying: Boolean = false,
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) {
     val navController = LocalNavController.current
     AlbumListItem(
     album = album,
     isActive = isActive,
     isPlaying = isPlaying,
+    thumbnailSize = thumbnailSize,
+    itemHeight = itemHeight,
     trailingContent = {
         androidx.compose.material3.IconButton(
             onClick = {
@@ -172,11 +183,15 @@ fun LibraryPlaylistListItem(
     menuState: MenuState,
     coroutineScope: CoroutineScope,
     playlist: Playlist,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    thumbnailSize: Dp = ListThumbnailSize,
+    itemHeight: Dp = ListItemHeight,
 ) {
     val navController = LocalNavController.current
     PlaylistListItem(
     playlist = playlist,
+    thumbnailSize = thumbnailSize,
+    itemHeight = itemHeight,
     trailingContent = {
         androidx.compose.material3.IconButton(
             onClick = {
