@@ -2695,6 +2695,7 @@ fun HomeScreen(
                                                             initialTracks = tracks,
                                                             startIndex = 0,
                                                             mapper = spotifyMapper,
+                                                            title = album.name,
                                                         ),
                                                     )
                                                 }

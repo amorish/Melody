@@ -317,7 +317,7 @@ fun AlbumScreen(
                         modifier = Modifier.padding(horizontal = 16.dp),
                     )
 
-                    Spacer(modifier = Modifier.height(12.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
 
                     SpotifyDetailActionRow(
                         onPlayClick = {
@@ -334,6 +334,7 @@ fun AlbumScreen(
                                     ListQueue(
                                         title = albumWithSongs.album.title,
                                         items = albumWithSongs.songs.shuffled().map { it.toMediaItem() },
+                                        route = "album/${albumWithSongs.album.id}",
                                     ),
                                 )
                             }

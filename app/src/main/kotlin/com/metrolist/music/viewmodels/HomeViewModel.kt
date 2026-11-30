@@ -34,8 +34,11 @@ import com.metrolist.music.constants.QuickPicks
 import com.metrolist.music.constants.QuickPicksKey
 import com.metrolist.music.constants.ShowWrappedCardKey
 import com.metrolist.music.constants.SpotifyAccessTokenKey
+import com.metrolist.music.constants.SpotifyAvatarUrlKey
 import com.metrolist.music.utils.SpotifyTokenManager
 import com.metrolist.music.constants.SpotifyTokenExpiryKey
+import com.metrolist.music.constants.SpotifyUserIdKey
+import com.metrolist.music.constants.SpotifyUsernameKey
 import com.metrolist.music.constants.UseSpotifyHomeKey
 import com.metrolist.music.constants.WrappedSeenKey
 import com.metrolist.music.db.MusicDatabase
@@ -889,6 +892,8 @@ class HomeViewModel @Inject constructor(
     }
 
     private suspend fun loadAccountInfo() {
+        val spotifyToken = context.dataStore.get(SpotifyAccessTokenKey, "")
+        if (spotifyToken.isNotEmpty()) return
         YouTube.accountInfo().onSuccess { info ->
             accountName.value = info.name
             accountImageUrl.value = info.thumbnailUrl
@@ -1006,16 +1011,79 @@ class HomeViewModel @Inject constructor(
         // Listen for cookie changes and reload account data
         viewModelScope.launch(Dispatchers.IO) {
             context.dataStore.data
+                .map {
+                    Triple(
+                        it[SpotifyAccessTokenKey] ?: "",
+                        it[SpotifyUsernameKey] ?: "",
+                        it[SpotifyAvatarUrlKey] ?: "",
+                    )
+                }
+                .distinctUntilChanged()
+                .collect { (token, username, avatarUrl) ->
+                    if (token.isNotEmpty()) {
+                        if (username.isNotBlank()) accountName.value = username
+                        if (avatarUrl.isNotBlank()) accountImageUrl.value = avatarUrl
+                        if (avatarUrl.isBlank() || username.isBlank()) {
+                            if (SpotifyTokenManager.ensureAuthenticated()) {
+                                Spotify.me().onSuccess { user ->
+                                    val fetchedName = user.displayName ?: user.id
+                                    val fetchedAvatar = user.images.maxByOrNull { it.width ?: 0 }?.url
+                                        ?: user.images.firstOrNull()?.url
+                                        ?: ""
+                                    accountName.value = fetchedName
+                                    accountImageUrl.value = fetchedAvatar.ifBlank { null }
+                                    context.safeDataStoreEdit { prefs ->
+                                        prefs[SpotifyUsernameKey] = fetchedName
+                                        prefs[SpotifyUserIdKey] = user.id
+                                        prefs[SpotifyAvatarUrlKey] = fetchedAvatar
+                                    }
+                                }
+                            }
+                        }
+                    } else if (YouTube.cookie.isNullOrEmpty()) {
+                        accountName.value = "Guest"
+                        accountImageUrl.value = null
+                    }
+                }
+        }
+
+        // Auto-refresh home sections as soon as Spotify login or integration state changes
+        viewModelScope.launch(Dispatchers.IO) {
+            var previousActive: Boolean? = null
+            context.dataStore.data
+                .map {
+                    it[SpotifyAccessTokenKey].orEmpty().isNotEmpty() to (it[EnableSpotifyKey] ?: false)
+                }
+                .distinctUntilChanged()
+                .collect { (hasToken, enabled) ->
+                    val isActive = hasToken && enabled
+                    if (previousActive != null && isActive != previousActive) {
+                        if (!isActive) {
+                            spotifyHomeSections.value = null
+                        }
+                        refresh()
+                    }
+                    previousActive = isActive
+                }
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            context.dataStore.data
                 .map { it[InnerTubeCookieKey] to it[AccountNameKey] }
                 .distinctUntilChanged()
                 .collect { (cookie, savedAccountName) ->
+                    val hasSpotify = context.dataStore.get(SpotifyAccessTokenKey, "").isNotEmpty()
                     if (!cookie.isNullOrEmpty()) {
                         YouTube.cookie = cookie
-                        accountName.value = savedAccountName.orEmpty().ifBlank { "Guest" }
-                        loadAccountInfo()
+                        if (!hasSpotify) {
+                            accountName.value = savedAccountName.orEmpty().ifBlank { "Guest" }
+                            loadAccountInfo()
+                        }
                     } else {
-                        accountName.value = "Guest"
-                        accountImageUrl.value = null
+                        if (!hasSpotify) {
+                            accountName.value = "Guest"
+                            accountImageUrl.value = null
+                        }
                         accountPlaylists.value = null
                     }
                 }

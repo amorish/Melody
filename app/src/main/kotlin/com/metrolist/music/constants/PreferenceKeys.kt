@@ -229,6 +229,7 @@ val SpotifyAccessTokenKey = stringPreferencesKey("spotifyAccessToken")
 val SpotifyTokenExpiryKey = longPreferencesKey("spotifyTokenExpiry")
 val SpotifyUsernameKey = stringPreferencesKey("spotifyUsername")
 val SpotifyUserIdKey = stringPreferencesKey("spotifyUserId")
+val SpotifyAvatarUrlKey = stringPreferencesKey("spotifyAvatarUrl")
 val MusicSourceKey = stringPreferencesKey("musicSource")
 
 enum class MusicSource {

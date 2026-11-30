@@ -520,6 +520,7 @@ fun AutoPlaylistScreen(
                         item(key = "playlist_header") {
                             AutoPlaylistHeader(
                                 name = playlist,
+                                playlistRoute = "auto_playlist/$playlistId",
                                 songs = songs!!,
                                 likeLength = likeLength,
                                 downloadState = downloadState,
@@ -611,6 +612,7 @@ fun AutoPlaylistScreen(
                                                         title = playlist,
                                                         items = songs!!.map { it.toMediaItem() },
                                                         startIndex = songs!!.indexOfFirst { it.id == song.id },
+                                                        route = "auto_playlist/$playlistId",
                                                     ),
                                                 )
                                             }
@@ -817,6 +819,7 @@ fun AutoPlaylistScreen(
 @Composable
 private fun AutoPlaylistHeader(
     name: String,
+    playlistRoute: String,
     songs: List<Song>,
     likeLength: Int,
     downloadState: Int,
@@ -880,7 +883,7 @@ private fun AutoPlaylistHeader(
             modifier = Modifier.padding(horizontal = 16.dp),
         )
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         SpotifyDetailActionRow(
             onPlayClick = {
@@ -888,6 +891,7 @@ private fun AutoPlaylistHeader(
                     ListQueue(
                         title = name,
                         items = songs.map { it.toMediaItem() },
+                        route = playlistRoute,
                     ),
                 )
             },
@@ -896,6 +900,7 @@ private fun AutoPlaylistHeader(
                     ListQueue(
                         title = name,
                         items = songs.shuffled().map { it.toMediaItem() },
+                        route = playlistRoute,
                     ),
                 )
             },

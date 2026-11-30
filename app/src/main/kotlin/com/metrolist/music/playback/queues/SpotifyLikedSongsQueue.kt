@@ -26,9 +26,14 @@ class SpotifyLikedSongsQueue(
      * When null, the queue falls back to fetching from the Spotify API in its native order.
      */
     private val tracks: List<SpotifyTrack>? = null,
+    private val title: String = "Liked Songs",
 ) : SpotifyPagedQueue(startIndex, mapper, preloadItem) {
 
     override val logTag: String = "SpotifyLikedSongsQueue"
+
+    override val queueTitle: String = title
+
+    override val queueRoute: String = "spotify_liked_songs"
 
     override val providedTracks: List<SpotifyTrack>? = tracks?.filter { !it.isLocal }
 

@@ -1936,104 +1936,142 @@ object YouTube {
 
     suspend fun getChartsPage(continuation: String? = null): Result<ChartsPage> =
         runCatching {
-            val response =
-                innerTube
-                    .browse(
-                        client = WEB_REMIX,
-                        browseId = "FEmusic_charts",
-                        params = "ggMGCgQIgAQ%3D",
-                        continuation = continuation,
-                    ).body<BrowseResponse>()
+            suspend fun fetchCharts(params: String?): ChartsPage {
+                val response =
+                    innerTube
+                        .browse(
+                            client = WEB_REMIX,
+                            browseId = "FEmusic_charts",
+                            params = params,
+                            continuation = continuation,
+                        ).body<BrowseResponse>()
 
-            val sections = mutableListOf<ChartsPage.ChartSection>()
+                val sections = mutableListOf<ChartsPage.ChartSection>()
 
-            response.contents
-                ?.singleColumnBrowseResultsRenderer
-                ?.tabs
-                ?.firstOrNull()
-                ?.tabRenderer
-                ?.content
-                ?.sectionListRenderer
-                ?.contents
-                ?.forEach { content ->
+                response.contents
+                    ?.singleColumnBrowseResultsRenderer
+                    ?.tabs
+                    ?.firstOrNull()
+                    ?.tabRenderer
+                    ?.content
+                    ?.sectionListRenderer
+                    ?.contents
+                    ?.forEach { content ->
+                        content.musicCarouselShelfRenderer?.let { renderer ->
+                            val title =
+                                renderer.header
+                                    ?.musicCarouselShelfBasicHeaderRenderer
+                                    ?.title
+                                    ?.runs
+                                    ?.firstOrNull()
+                                    ?.text
+                                    ?: return@let
 
-                    content.musicCarouselShelfRenderer?.let { renderer ->
-                        val title =
-                            renderer.header
-                                ?.musicCarouselShelfBasicHeaderRenderer
-                                ?.title
-                                ?.runs
-                                ?.firstOrNull()
-                                ?.text
-                                ?: return@forEach
+                            val items =
+                                renderer.contents
+                                    .mapNotNull { item ->
+                                        when {
+                                            item.musicResponsiveListItemRenderer != null ->
+                                                convertToChartItem(item.musicResponsiveListItemRenderer)
 
-                        val items =
-                            renderer.contents
-                                .mapNotNull { item ->
-                                    when {
-                                        item.musicResponsiveListItemRenderer != null -> {
-                                            convertToChartItem(item.musicResponsiveListItemRenderer)
-                                        }
+                                            item.musicTwoRowItemRenderer != null ->
+                                                convertMusicTwoRowItem(item.musicTwoRowItemRenderer)
+                                                    ?: LibraryPage.fromMusicTwoRowItemRenderer(item.musicTwoRowItemRenderer)
+                                                    ?: RelatedPage.fromMusicTwoRowItemRenderer(item.musicTwoRowItemRenderer)
 
-                                        item.musicTwoRowItemRenderer != null -> {
-                                            convertMusicTwoRowItem(item.musicTwoRowItemRenderer)
-                                        }
-
-                                        else -> {
-                                            null
+                                            else -> null
                                         }
                                     }
-                                }.filterNotNull()
 
-                        if (items.isNotEmpty()) {
-                            sections.add(
-                                ChartsPage.ChartSection(
-                                    title = title,
-                                    items = items,
-                                    chartType = determineChartType(title),
-                                ),
-                            )
+                            if (items.isNotEmpty()) {
+                                sections.add(
+                                    ChartsPage.ChartSection(
+                                        title = title,
+                                        items = items,
+                                        chartType = determineChartType(title),
+                                    ),
+                                )
+                            }
+                        }
+
+                        content.musicShelfRenderer?.let { renderer ->
+                            val title =
+                                renderer.title
+                                    ?.runs
+                                    ?.firstOrNull()
+                                    ?.text
+                                    ?: "Charts"
+
+                            val items =
+                                renderer.contents
+                                    ?.mapNotNull { item ->
+                                        item.musicResponsiveListItemRenderer?.let(::convertToChartItem)
+                                    }
+                                    .orEmpty()
+
+                            if (items.isNotEmpty()) {
+                                sections.add(
+                                    ChartsPage.ChartSection(
+                                        title = title,
+                                        items = items,
+                                        chartType = determineChartType(title),
+                                    ),
+                                )
+                            }
+                        }
+
+                        content.gridRenderer?.let { renderer ->
+                            val title =
+                                renderer.header
+                                    ?.gridHeaderRenderer
+                                    ?.title
+                                    ?.runs
+                                    ?.firstOrNull()
+                                    ?.text
+                                    ?: return@let
+
+                            val items =
+                                renderer.items
+                                    .mapNotNull { item ->
+                                        item.musicTwoRowItemRenderer?.let { twoRow ->
+                                            convertMusicTwoRowItem(twoRow)
+                                                ?: LibraryPage.fromMusicTwoRowItemRenderer(twoRow)
+                                                ?: RelatedPage.fromMusicTwoRowItemRenderer(twoRow)
+                                        }
+                                    }
+
+                            if (items.isNotEmpty()) {
+                                sections.add(
+                                    ChartsPage.ChartSection(
+                                        title = title,
+                                        items = items,
+                                        chartType = ChartsPage.ChartType.NEW_RELEASES,
+                                    ),
+                                )
+                            }
                         }
                     }
 
-                    content.gridRenderer?.let { renderer ->
-                        val title =
-                            renderer.header
-                                ?.gridHeaderRenderer
-                                ?.title
-                                ?.runs
-                                ?.firstOrNull()
-                                ?.text
-                                ?: return@let
+                return ChartsPage(
+                    sections = sections,
+                    continuation =
+                        response.continuationContents
+                            ?.sectionListContinuation
+                            ?.continuations
+                            ?.getContinuation(),
+                )
+            }
 
-                        val items =
-                            renderer.items
-                                .mapNotNull { item ->
-                                    item.musicTwoRowItemRenderer?.let { renderer ->
-                                        convertMusicTwoRowItem(renderer)
-                                    }
-                                }.filterNotNull()
-
-                        if (items.isNotEmpty()) {
-                            sections.add(
-                                ChartsPage.ChartSection(
-                                    title = title,
-                                    items = items,
-                                    chartType = ChartsPage.ChartType.NEW_RELEASES,
-                                ),
-                            )
-                        }
-                    }
+            if (continuation != null) {
+                fetchCharts(params = "ggMGCgQIgAQ=")
+            } else {
+                val primary = runCatching { fetchCharts(params = "ggMGCgQIgAQ=") }.getOrNull()
+                if (primary != null && primary.sections.isNotEmpty()) {
+                    primary
+                } else {
+                    fetchCharts(params = null)
                 }
-
-            ChartsPage(
-                sections = sections,
-                continuation =
-                    response.continuationContents
-                        ?.sectionListContinuation
-                        ?.continuations
-                        ?.getContinuation(),
-            )
+            }
         }
 
     private fun determineChartType(title: String): ChartsPage.ChartType =
@@ -2046,7 +2084,7 @@ object YouTube {
     private fun convertToChartItem(renderer: MusicResponsiveListItemRenderer): YTItem? {
         return try {
             when {
-                renderer.flexColumns.size >= 3 && renderer.videoId != null -> {
+                renderer.flexColumns.size >= 2 && renderer.videoId != null -> {
                     val firstColumn =
                         renderer.flexColumns
                             .getOrNull(0)

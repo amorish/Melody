@@ -10,18 +10,29 @@ import android.content.Intent
 import android.os.Build
 import android.provider.Settings
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -39,6 +50,14 @@ import com.metrolist.music.ui.component.ReleaseNotesCard
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.Updater
 import androidx.compose.runtime.remember
+
+private data class SettingsSearchEntry(
+    val title: String,
+    val description: String,
+    val route: String,
+    val iconRes: Int,
+    val keywords: String = "",
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -60,6 +79,103 @@ fun SettingsScreen(
         }
     }
 
+    var isSearching by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
+    val searchFocusRequester = remember { FocusRequester() }
+
+    LaunchedEffect(isSearching) {
+        if (isSearching) {
+            searchFocusRequester.requestFocus()
+        }
+    }
+
+    BackHandler(enabled = isSearching) {
+        isSearching = false
+        searchQuery = ""
+    }
+
+    val appearanceLabel = stringResource(R.string.appearance)
+    val playerLabel = stringResource(R.string.player_and_audio)
+    val contentLabel = stringResource(R.string.content)
+    val aiLabel = stringResource(R.string.ai_lyrics_translation)
+    val privacyLabel = stringResource(R.string.privacy)
+    val storageLabel = stringResource(R.string.storage)
+    val backupLabel = stringResource(R.string.backup_restore)
+    val updaterLabel = stringResource(R.string.updater)
+    val aboutLabel = stringResource(R.string.about)
+    val androidAutoLabel = stringResource(R.string.android_auto)
+    val shuffleHomeLabel = stringResource(R.string.show_play_random_button)
+    val shuffleHomeDesc = stringResource(R.string.show_play_random_button_desc)
+    val autoDownloadLabel = stringResource(R.string.auto_download_on_like)
+    val autoDownloadDesc = stringResource(R.string.auto_download_on_like_desc)
+    val randomizeHomeLabel = stringResource(R.string.randomize_home_order)
+    val integrationsLabel = stringResource(R.string.integrations)
+    val spotifyLoginLabel = stringResource(R.string.spotify_login)
+    val lyricsLabel = stringResource(R.string.lyrics)
+    val audioQualityLabel = stringResource(R.string.audio_quality)
+    val sponsorBlockLabel = stringResource(R.string.sponsorblock)
+    val darkThemeLabel = stringResource(R.string.dark_theme)
+    val pureBlackLabel = stringResource(R.string.pure_black)
+
+    val searchableEntries = remember(
+        appearanceLabel,
+        playerLabel,
+        contentLabel,
+        aiLabel,
+        privacyLabel,
+        storageLabel,
+        backupLabel,
+        updaterLabel,
+        aboutLabel,
+        androidAutoLabel,
+        shuffleHomeLabel,
+        shuffleHomeDesc,
+        autoDownloadLabel,
+        autoDownloadDesc,
+        randomizeHomeLabel,
+        integrationsLabel,
+        spotifyLoginLabel,
+        lyricsLabel,
+        audioQualityLabel,
+        sponsorBlockLabel,
+        darkThemeLabel,
+        pureBlackLabel,
+        hasAndroidAuto,
+    ) {
+        buildList {
+            add(SettingsSearchEntry(appearanceLabel, "$darkThemeLabel • $pureBlackLabel • $lyricsLabel", "settings/appearance", R.drawable.palette, "appearance dark black navbar grid mini player lyrics"))
+            add(SettingsSearchEntry(shuffleHomeLabel, shuffleHomeDesc, "settings/appearance", R.drawable.shuffle, "shuffle home random button"))
+            add(SettingsSearchEntry(playerLabel, "$audioQualityLabel • $autoDownloadLabel", "settings/player", R.drawable.play, "audio quality crossfade equalizer volume sleep timer queue"))
+            add(SettingsSearchEntry(autoDownloadLabel, autoDownloadDesc, "settings/player", R.drawable.download, "download liked songs favorite offline"))
+            add(SettingsSearchEntry(sponsorBlockLabel, playerLabel, "settings/player/sponsorblock", R.drawable.fast_forward, "skip sponsor intro outro"))
+            add(SettingsSearchEntry(contentLabel, randomizeHomeLabel, "settings/content", R.drawable.language, "language country proxy lyrics provider home order"))
+            add(SettingsSearchEntry(aiLabel, contentLabel, "settings/ai", R.drawable.translate, "translate translation openrouter gemini"))
+            if (hasAndroidAuto) {
+                add(SettingsSearchEntry(androidAutoLabel, contentLabel, "settings/android_auto", R.drawable.ic_android_auto, "car auto"))
+            }
+            add(SettingsSearchEntry(privacyLabel, "listen history, search history, analytics", "settings/privacy", R.drawable.security, "history incognito screenshot"))
+            add(SettingsSearchEntry(storageLabel, "cache, downloads, offline", "settings/storage", R.drawable.storage, "cache clear song image downloads"))
+            add(SettingsSearchEntry(backupLabel, "backup, restore, export, import", "settings/backup_restore", R.drawable.restore, "backup restore database csv"))
+            add(SettingsSearchEntry(integrationsLabel, "Discord, Last.fm, Spotify", "settings/integrations", R.drawable.integration, "discord lastfm scrobble spotify"))
+            add(SettingsSearchEntry("Spotify", "home, search, sync likes, preload, qobuz", "settings/integrations/spotify", R.drawable.spotify, "spotify sync likes preload qobuz"))
+            add(SettingsSearchEntry(spotifyLoginLabel, "Spotify", "settings/spotify/login", R.drawable.spotify, "spotify login account sign in"))
+            if (BuildConfig.UPDATER_AVAILABLE) {
+                add(SettingsSearchEntry(updaterLabel, "check updates", "settings/updater", R.drawable.update, "update version release"))
+            }
+            add(SettingsSearchEntry(aboutLabel, "version, contributors, licenses", "settings/about", R.drawable.about, "about version license developer"))
+        }
+    }
+
+    val filteredEntries = remember(searchQuery, searchableEntries) {
+        val q = searchQuery.trim().lowercase()
+        if (q.isBlank()) emptyList()
+        else searchableEntries.filter {
+            it.title.lowercase().contains(q) ||
+                it.description.lowercase().contains(q) ||
+                it.keywords.lowercase().contains(q)
+        }
+    }
+
     Column(
         Modifier
             .windowInsetsPadding(LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
@@ -74,6 +190,28 @@ fun SettingsScreen(
             )
         )
 
+        if (isSearching && searchQuery.isNotBlank()) {
+            if (filteredEntries.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.no_settings_found),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp, horizontal = 8.dp),
+                )
+            } else {
+                Material3SettingsGroup(
+                    items = filteredEntries.map { entry ->
+                        Material3SettingsItem(
+                            icon = painterResource(entry.iconRes),
+                            title = { Text(entry.title) },
+                            description = { Text(entry.description) },
+                            onClick = { navController.navigate(entry.route) },
+                        )
+                    }
+                )
+            }
+        } else {
+
         Material3SettingsGroup(
             items = buildList {
                 add(
@@ -81,7 +219,7 @@ fun SettingsScreen(
                         icon = painterResource(R.drawable.palette),
                         title = { Text(stringResource(R.string.appearance)) },
                         description = {
-                            Text("${stringResource(R.string.theme)} • ${stringResource(R.string.dark_theme)}")
+                            Text("${stringResource(R.string.dark_theme)} • ${stringResource(R.string.lyrics)}")
                         },
                         onClick = { navController.navigate("settings/appearance") }
                     )
@@ -239,7 +377,6 @@ fun SettingsScreen(
                                 description = {
                                     Text(
                                         text = latestVersionName,
-                                        style = MaterialTheme.typography.bodyMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
                                 },
@@ -251,19 +388,54 @@ fun SettingsScreen(
                 }
             }
         )
-    if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.BASE_VERSION_NAME) {
+        if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.BASE_VERSION_NAME) {
             Spacer(modifier = Modifier.height(16.dp))
             ReleaseNotesCard()
+        }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
     }
 
     TopAppBar(
-        title = { Text(stringResource(R.string.settings)) },
+        title = {
+            if (isSearching) {
+                BasicTextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    singleLine = true,
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(
+                        color = MaterialTheme.colorScheme.onSurface
+                    ),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .focusRequester(searchFocusRequester),
+                    decorationBox = { innerTextField ->
+                        if (searchQuery.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.search_settings),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        innerTextField()
+                    },
+                )
+            } else {
+                Text(stringResource(R.string.settings))
+            }
+        },
         navigationIcon = {
             IconButton(
-                onClick = navController::navigateUp,
+                onClick = {
+                    if (isSearching) {
+                        isSearching = false
+                        searchQuery = ""
+                    } else {
+                        navController.navigateUp()
+                    }
+                },
                 onLongClick = navController::backToMain
             ) {
                 Icon(
@@ -271,6 +443,31 @@ fun SettingsScreen(
                     contentDescription = null
                 )
             }
-        }
+        },
+        actions = {
+            if (isSearching) {
+                if (searchQuery.isNotEmpty()) {
+                    IconButton(
+                        onClick = { searchQuery = "" },
+                        onLongClick = {},
+                    ) {
+                        Icon(
+                            painterResource(R.drawable.close),
+                            contentDescription = null,
+                        )
+                    }
+                }
+            } else {
+                IconButton(
+                    onClick = { isSearching = true },
+                    onLongClick = {},
+                ) {
+                    Icon(
+                        painterResource(R.drawable.search),
+                        contentDescription = stringResource(R.string.search_settings),
+                    )
+                }
+            }
+        },
     )
 }

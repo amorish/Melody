@@ -89,6 +89,7 @@ class SpotifyYouTubeMapper(
                 ytTitle = bestMatch.title,
                 ytArtist = bestMatch.artistName,
                 ytThumbnailUrl = bestMatch.thumbnailUrl,
+                candidateArtists = bestMatch.artists,
             )
         }
 
@@ -204,19 +205,25 @@ class SpotifyYouTubeMapper(
         ytTitle: String,
         ytArtist: String,
         ytThumbnailUrl: String? = null,
+        candidateArtists: List<MediaMetadata.Artist> = emptyList(),
     ): MediaMetadata {
         val thumbnail = SpotifyMapper.getTrackThumbnail(spotifyTrack)
             ?: ytThumbnailUrl
             ?: "https://i.ytimg.com/vi/$youtubeId/maxresdefault.jpg"
 
+        val resolvedArtists = when {
+            candidateArtists.isNotEmpty() -> candidateArtists
+            spotifyTrack.artists.isNotEmpty() ->
+                spotifyTrack.artists.map { MediaMetadata.Artist(id = null, name = it.name) }
+            ytArtist.isNotEmpty() ->
+                listOf(MediaMetadata.Artist(id = null, name = ytArtist))
+            else -> emptyList()
+        }
+
         return MediaMetadata(
             id = youtubeId,
             title = ytTitle.ifEmpty { spotifyTrack.name },
-            artists = if (ytArtist.isNotEmpty()) {
-                listOf(MediaMetadata.Artist(id = null, name = ytArtist))
-            } else {
-                spotifyTrack.artists.map { MediaMetadata.Artist(id = null, name = it.name) }
-            },
+            artists = resolvedArtists,
             duration = spotifyTrack.durationMs / 1000,
             thumbnailUrl = thumbnail,
             album = spotifyTrack.album?.let {

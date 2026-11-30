@@ -11,6 +11,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.layout.Arrangement
@@ -212,6 +213,7 @@ fun Thumbnail(
     isListenTogetherGuest: Boolean = false,
     onCollapse: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
+    onPlayingFromClick: (() -> Unit)? = null,
 ) {
     val playerConnection = LocalPlayerConnection.current ?: return
     val context = LocalContext.current
@@ -358,6 +360,7 @@ fun Thumbnail(
                         textColor = textBackgroundColor,
                         onCollapse = onCollapse,
                         onMoreClick = onMoreClick,
+                        onPlayingFromClick = onPlayingFromClick,
                     )
                 }
                 
@@ -460,6 +463,7 @@ private fun ThumbnailHeader(
     modifier: Modifier = Modifier,
     onCollapse: (() -> Unit)? = null,
     onMoreClick: (() -> Unit)? = null,
+    onPlayingFromClick: (() -> Unit)? = null,
 ) {
     val listenTogetherManager = LocalListenTogetherManager.current
     val listenTogetherRoleState = listenTogetherManager?.role?.collectAsStateWithLifecycle(initialValue = RoomRole.NONE)
@@ -487,6 +491,15 @@ private fun ThumbnailHeader(
             modifier = Modifier
                 .align(Alignment.Center)
                 .padding(horizontal = 52.dp)
+                .clip(RoundedCornerShape(8.dp))
+                .then(
+                    if (onPlayingFromClick != null) {
+                        Modifier.clickable(onClick = onPlayingFromClick)
+                    } else {
+                        Modifier
+                    },
+                )
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             val topLabel = when {
                 listenTogetherRoleState?.value == RoomRole.HOST -> "HOSTING LISTEN TOGETHER"

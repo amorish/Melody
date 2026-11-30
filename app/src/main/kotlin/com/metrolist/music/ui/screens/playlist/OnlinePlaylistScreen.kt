@@ -643,7 +643,7 @@ private fun OnlinePlaylistHeader(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         SpotifyDetailActionRow(
             onPlayClick = {

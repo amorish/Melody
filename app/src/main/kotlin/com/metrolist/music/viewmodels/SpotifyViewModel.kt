@@ -77,6 +77,26 @@ constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Lazily, false)
 
+    init {
+        viewModelScope.launch {
+            var wasActive = false
+            isSpotifyActive.collect { active ->
+                if (active && !wasActive) {
+                    loadAll()
+                } else if (!active && wasActive) {
+                    _spotifyPlaylists.value = emptyList()
+                    _spotifyRootFolders.value = emptyList()
+                    _spotifyRootPlaylists.value = emptyList()
+                    _likedSongs.value = emptyList()
+                    _likedSongsTotal.value = 0
+                    _topTracks.value = emptyList()
+                    _playlistsError.value = null
+                }
+                wasActive = active
+            }
+        }
+    }
+
     // =========================================================================
     // State: Fallback indicator
     // Set to true when a Spotify operation fails and YouTube is used instead.

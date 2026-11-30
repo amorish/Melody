@@ -13,6 +13,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -348,60 +350,72 @@ fun SpotifyPlaylistScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    Text(
-                        text = playlist?.name ?: "",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val ownerName = playlist?.owner?.displayName
-                    if (!ownerName.isNullOrBlank()) {
-                        Text(
-                            text = ownerName,
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                            ),
-                            color = Color.White,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                    }
-                    Text(
-                        text = pluralStringResource(R.plurals.n_song, tracks.size, tracks.size),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SpotifyColors.TextSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = playlist?.name ?: "",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            val ownerName = playlist?.owner?.displayName
+                            if (!ownerName.isNullOrBlank()) {
+                                Spacer(modifier = Modifier.height(4.dp))
+                                Text(
+                                    text = ownerName,
+                                    style = MaterialTheme.typography.titleSmall.copy(
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = Color.White,
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = pluralStringResource(R.plurals.n_song, tracks.size, tracks.size),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotifyColors.TextSecondary,
+                            )
+                        }
 
-                    if (!isLoading && tracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SpotifyDetailActionRow(
-                            onPlayClick = {
-                                playerConnection.playQueue(
-                                    SpotifyPlaylistQueue(
-                                        playlistId = viewModel.playlistId,
-                                        initialTracks = sortedItems.mapNotNull { it.track },
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
+                        if (!isLoading && tracks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            SpotifyDetailActionRow(
+                                fillMaxWidth = false,
+                                contentPadding = PaddingValues(0.dp),
+                                onPlayClick = {
+                                    playerConnection.playQueue(
+                                        SpotifyPlaylistQueue(
+                                            playlistId = viewModel.playlistId,
+                                            initialTracks = sortedItems.mapNotNull { it.track },
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            title = playlist?.name,
+                                        )
                                     )
-                                )
-                            },
-                            onShuffleClick = {
-                                playerConnection.playQueue(
-                                    SpotifyPlaylistQueue(
-                                        playlistId = viewModel.playlistId,
-                                        initialTracks = sortedItems.mapNotNull { it.track }.shuffled(),
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
+                                },
+                                onShuffleClick = {
+                                    playerConnection.playQueue(
+                                        SpotifyPlaylistQueue(
+                                            playlistId = viewModel.playlistId,
+                                            initialTracks = sortedItems.mapNotNull { it.track }.shuffled(),
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            title = playlist?.name,
+                                        )
                                     )
-                                )
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -589,6 +603,7 @@ fun SpotifyPlaylistScreen(
                                                 initialTracks = mutableItems.mapNotNull { it.track },
                                                 startIndex = originalIndex,
                                                 mapper = viewModel.mapper,
+                                                title = playlist?.name,
                                             ),
                                         )
                                     },

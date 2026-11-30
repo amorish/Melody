@@ -302,7 +302,8 @@ fun CachePlaylistScreen(
                                             ListQueue(
                                                 title = "Cache Songs",
                                                 items = cachedSongs.map { it.toMediaItem() },
-                                                startIndex = cachedSongs.indexOfFirst { it.id == song.id }
+                                                startIndex = cachedSongs.indexOfFirst { it.id == song.id },
+                                                route = "cache_playlist/cached",
                                             )
                                         )
                                     }
@@ -543,6 +544,7 @@ private fun CachePlaylistHeader(
                         ListQueue(
                             title = "Cache Songs",
                             items = songs.shuffled().map { it.toMediaItem() },
+                            route = "cache_playlist/cached",
                         )
                     )
                 },
@@ -569,6 +571,7 @@ private fun CachePlaylistHeader(
                         ListQueue(
                             title = "Cache Songs",
                             items = songs.map { it.toMediaItem() },
+                            route = "cache_playlist/cached",
                         )
                     )
                 },

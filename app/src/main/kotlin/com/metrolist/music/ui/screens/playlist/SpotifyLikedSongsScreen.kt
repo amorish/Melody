@@ -12,6 +12,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -24,6 +25,7 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -282,44 +284,55 @@ fun SpotifyLikedSongsScreen(
 
                     Spacer(modifier = Modifier.height(18.dp))
 
-                    Text(
-                        text = stringResource(R.string.spotify_liked_songs),
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Text(
-                        text = pluralStringResource(R.plurals.n_song, total, total),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = SpotifyColors.TextSecondary,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.spotify_liked_songs),
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = pluralStringResource(R.plurals.n_song, total, total),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = SpotifyColors.TextSecondary,
+                            )
+                        }
 
-                    if (!isLoading && tracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SpotifyDetailActionRow(
-                            onPlayClick = {
-                                playerConnection.playQueue(
-                                    SpotifyLikedSongsQueue(
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
-                                        tracks = sortedTracks,
+                        if (!isLoading && tracks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            SpotifyDetailActionRow(
+                                fillMaxWidth = false,
+                                contentPadding = PaddingValues(0.dp),
+                                onPlayClick = {
+                                    playerConnection.playQueue(
+                                        SpotifyLikedSongsQueue(
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            tracks = sortedTracks,
+                                        )
                                     )
-                                )
-                            },
-                            onShuffleClick = {
-                                playerConnection.playQueue(
-                                    SpotifyLikedSongsQueue(
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
-                                        tracks = sortedTracks.shuffled(),
+                                },
+                                onShuffleClick = {
+                                    playerConnection.playQueue(
+                                        SpotifyLikedSongsQueue(
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            tracks = sortedTracks.shuffled(),
+                                        )
                                     )
-                                )
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }

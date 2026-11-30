@@ -13,10 +13,11 @@ class ListQueue(
     val items: List<MediaItem>,
     val startIndex: Int = 0,
     val position: Long = 0L,
+    val route: String? = null,
 ) : Queue {
     override val preloadItem: MediaMetadata? = null
 
-    override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position)
+    override suspend fun getInitialStatus() = Queue.Status(title, items, startIndex, position, route)
 
     override fun hasNextPage(): Boolean = false
 

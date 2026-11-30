@@ -32,6 +32,7 @@ class YouTubePlaylistQueue(
                     title = playlistTitle,
                     items = initialSongs.map { it.toMediaItem() },
                     mediaItemIndex = startIndex,
+                    route = "online_playlist/$playlistId",
                 )
             } else {
                 val playlistPage = YouTube.playlist(playlistId).getOrThrow()
@@ -40,6 +41,7 @@ class YouTubePlaylistQueue(
                     title = playlistPage.playlist.title,
                     items = playlistPage.songs.map { it.toMediaItem() },
                     mediaItemIndex = startIndex,
+                    route = "online_playlist/$playlistId",
                 )
             }
         }

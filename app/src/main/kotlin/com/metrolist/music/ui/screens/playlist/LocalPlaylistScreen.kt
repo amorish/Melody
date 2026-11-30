@@ -699,6 +699,7 @@ fun LocalPlaylistScreen(
                                                         title = playlist!!.playlist.name,
                                                         items = songs.map { it.song.toMediaItem() },
                                                         startIndex = songs.indexOfFirst { it.map.id == song.map.id },
+                                                        route = "local_playlist/${playlist!!.id}",
                                                     ),
                                                 )
                                             }
@@ -1350,7 +1351,7 @@ fun LocalPlaylistHeader(
             )
         }
 
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         SpotifyDetailActionRow(
             onPlayClick = {
@@ -1358,6 +1359,7 @@ fun LocalPlaylistHeader(
                     ListQueue(
                         title = playlist.playlist.name,
                         items = songs.map { it.song.toMediaItem() },
+                        route = "local_playlist/${playlist.id}",
                     ),
                 )
             },
@@ -1366,6 +1368,7 @@ fun LocalPlaylistHeader(
                     ListQueue(
                         title = playlist.playlist.name,
                         items = songs.shuffled().map { it.song.toMediaItem() },
+                        route = "local_playlist/${playlist.id}",
                     ),
                 )
             },

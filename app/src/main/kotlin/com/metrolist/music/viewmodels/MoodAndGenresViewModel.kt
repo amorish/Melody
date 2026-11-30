@@ -50,21 +50,30 @@ constructor() : ViewModel() {
         }
     }
 
-    private suspend fun loadFeaturedCardThumbnails() {
-        YouTube.newReleaseAlbums().onSuccess { albums ->
-            albums.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail?.let { thumb ->
-                categoryThumbnails.update { it + ("new_release" to thumb) }
+    private suspend fun loadFeaturedCardThumbnails() = coroutineScope {
+        launch {
+            YouTube.newReleaseAlbums().onSuccess { albums ->
+                albums.firstOrNull { !it.thumbnail.isNullOrBlank() }?.thumbnail?.let { thumb ->
+                    categoryThumbnails.update { it + ("new_release" to thumb) }
+                }
             }
         }
-        YouTube.getChartsPage().onSuccess { page ->
-            page.sections
-                .asSequence()
-                .flatMap { it.items }
-                .firstOrNull { !it.thumbnail.isNullOrBlank() }
+        launch {
+            val chartsThumb = YouTube.getChartsPage().getOrNull()
+                ?.sections
+                ?.asSequence()
+                ?.flatMap { it.items }
+                ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
                 ?.thumbnail
-                ?.let { thumb ->
-                    categoryThumbnails.update { it + ("charts_screen" to thumb) }
-                }
+                ?: YouTube.browse("FEmusic_charts", null).getOrNull()
+                    ?.items
+                    ?.asSequence()
+                    ?.flatMap { it.items }
+                    ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
+                    ?.thumbnail
+            if (!chartsThumb.isNullOrBlank()) {
+                categoryThumbnails.update { it + ("charts_screen" to chartsThumb) }
+            }
         }
     }
 

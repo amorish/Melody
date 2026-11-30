@@ -5,7 +5,6 @@
 
 package com.metrolist.music.ui.screens.settings.integrations
 
-import com.metrolist.music.ui.screens.clearSpotifyCookies
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -43,7 +42,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -65,18 +63,12 @@ import com.metrolist.music.constants.QobuzSquidEndpointKey
 import com.metrolist.music.constants.QobuzTryptEndpointKey
 import com.metrolist.music.constants.SpotifyAccessTokenKey
 import com.metrolist.music.constants.SpotifySpDcKey
-import com.metrolist.music.constants.SpotifySpKeyKey
 import com.metrolist.music.constants.HideYtmLikedSongsKey
 import com.metrolist.music.constants.SpotifySyncLikesKey
-import com.metrolist.music.constants.SpotifyTokenExpiryKey
-import com.metrolist.music.constants.SpotifyUserIdKey
-import com.metrolist.music.constants.SpotifyUsernameKey
 import com.metrolist.music.constants.SpotifyHomeOnlyKey
 import com.metrolist.music.constants.UseSpotifyHomeKey
 import com.metrolist.music.constants.UseSpotifySearchKey
 import com.metrolist.music.models.MediaMetadata
-import com.metrolist.music.playback.SpotifyMetadataRegistry
-import com.metrolist.music.playback.SpotifyProfileCache
 import com.metrolist.music.playback.SpotifyYouTubeMapper
 import com.metrolist.music.qobuz.QobuzBackendHealthChecker
 import com.metrolist.music.ui.component.EnumDialog
@@ -106,12 +98,8 @@ fun SpotifySettings(
     navController: NavController,
     scrollBehavior: TopAppBarScrollBehavior,
 ) {
-    var spotifyUsername by rememberPreference(SpotifyUsernameKey, "")
-    var spotifyAccessToken by rememberPreference(SpotifyAccessTokenKey, "")
-    var spotifySpDc by rememberPreference(SpotifySpDcKey, "")
-    var spotifySpKey by rememberPreference(SpotifySpKeyKey, "")
-    var spotifyTokenExpiry by rememberPreference(SpotifyTokenExpiryKey, 0L)
-    var spotifyUserId by rememberPreference(SpotifyUserIdKey, "")
+    val spotifyAccessToken by rememberPreference(SpotifyAccessTokenKey, "")
+    val spotifySpDc by rememberPreference(SpotifySpDcKey, "")
 
     val (enableSpotify, onEnableSpotifyChange) = rememberPreference(
         key = EnableSpotifyKey,
@@ -138,47 +126,6 @@ fun SpotifySettings(
             Modifier.windowInsetsPadding(
                 LocalPlayerAwareWindowInsets.current.only(WindowInsetsSides.Top),
             ),
-        )
-
-        PreferenceGroupTitle(
-            title = stringResource(R.string.account),
-        )
-
-        PreferenceEntry(
-            title = {
-                Text(
-                    text = if (isLoggedIn) spotifyUsername else stringResource(R.string.spotify_not_logged_in),
-                    modifier = Modifier.alpha(if (isLoggedIn) 1f else 0.5f),
-                )
-            },
-            description = null,
-            icon = { Icon(painterResource(R.drawable.spotify), null) },
-            trailingContent = {
-                if (isLoggedIn) {
-                    OutlinedButton(onClick = {
-                        spotifyAccessToken = ""
-                        spotifySpDc = ""
-                        spotifySpKey = ""
-                        spotifyTokenExpiry = 0L
-                        spotifyUsername = ""
-                        spotifyUserId = ""
-                        onEnableSpotifyChange(false)
-                        clearSpotifyCookies()
-                        // Clear all user-specific Spotify caches so a subsequent login
-                        // (possibly a different account) never surfaces stale data.
-                        SpotifyMetadataRegistry.clearAll()
-                        coroutineScope.launch { SpotifyProfileCache.clearAllPersisted(context) }
-                    }) {
-                        Text(stringResource(R.string.action_logout))
-                    }
-                } else {
-                    OutlinedButton(
-                        onClick = { navController.navigate("settings/spotify/login") },
-                    ) {
-                        Text(stringResource(R.string.action_login))
-                    }
-                }
-            },
         )
 
         PreferenceGroupTitle(

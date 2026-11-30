@@ -382,6 +382,7 @@ class MusicService :
 
     private var currentQueue: Queue = EmptyQueue
     var queueTitle: String? = null
+    var queueRoute: String? = null
 
     val currentMediaMetadata = MutableStateFlow<com.metrolist.music.models.MediaMetadata?>(null)
     private val currentSong =
@@ -987,25 +988,24 @@ class MusicService :
             updateWidgetUI(player.isPlaying)
         }
 
-        combine(
-            currentMediaMetadata.distinctUntilChangedBy { it?.id },
-            dataStore.data.map { it[ShowLyricsKey] ?: false }.distinctUntilChanged(),
-        ) { mediaMetadata, showLyrics ->
-            mediaMetadata to showLyrics
-        }.collectLatest(scope) { (mediaMetadata, showLyrics) ->
-            if (showLyrics && mediaMetadata != null && database
+        currentMediaMetadata.distinctUntilChangedBy { it?.id }.collectLatest(scope) { mediaMetadata ->
+            if (mediaMetadata != null && database
                     .lyrics(mediaMetadata.id)
                     .first() == null
             ) {
-                val lyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
-                database.query {
-                    upsert(
-                        LyricsEntity(
-                            id = mediaMetadata.id,
-                            lyrics = lyricsWithProvider.lyrics,
-                            provider = lyricsWithProvider.provider,
-                        ),
-                    )
+                runCatching {
+                    val lyricsWithProvider = lyricsHelper.getLyrics(mediaMetadata)
+                    database.query {
+                        upsert(
+                            LyricsEntity(
+                                id = mediaMetadata.id,
+                                lyrics = lyricsWithProvider.lyrics,
+                                provider = lyricsWithProvider.provider,
+                            ),
+                        )
+                    }
+                }.onFailure { e ->
+                    Timber.w(e, "Auto-fetch lyrics failed for ${mediaMetadata.id}")
                 }
             }
         }
@@ -1924,6 +1924,7 @@ class MusicService :
 
         currentQueue = queue
         queueTitle = null
+        queueRoute = null
         val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
         if (!persistShuffleAcrossQueues && !restoringQueue) {
             player.shuffleModeEnabled = false
@@ -1953,6 +1954,9 @@ class MusicService :
             if (queue.preloadItem != null && player.playbackState == STATE_IDLE) return@launch
             if (initialStatus.title != null) {
                 queueTitle = initialStatus.title
+            }
+            if (initialStatus.route != null) {
+                queueRoute = initialStatus.route
             }
             if (initialStatus.items.isEmpty()) return@launch
             originalQueueSize = initialStatus.items.size
@@ -2007,9 +2011,10 @@ class MusicService :
         }
     }
 
-    fun adoptQueue(queue: Queue, title: String? = null, initialQueueSize: Int = 0) {
+    fun adoptQueue(queue: Queue, title: String? = null, initialQueueSize: Int = 0, route: String? = null) {
         currentQueue = queue
         queueTitle = title
+        queueRoute = route
         originalQueueSize = initialQueueSize
     }
 
@@ -2046,6 +2051,7 @@ class MusicService :
                 if (initialStatus.title != null) {
                     queueTitle = initialStatus.title
                 }
+                queueRoute = initialStatus.route
 
                 val radioItems =
                     initialStatus.items.filter { item ->

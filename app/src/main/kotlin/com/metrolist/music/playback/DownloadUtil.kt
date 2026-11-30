@@ -28,6 +28,10 @@ import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.music.constants.AudioQuality
 import com.metrolist.music.constants.AudioQualityKey
+import com.metrolist.music.constants.AutoDownloadOnLikeKey
+import com.metrolist.music.constants.EnableSpotifyKey
+import com.metrolist.music.constants.SongSortType
+import com.metrolist.music.constants.SpotifyAccessTokenKey
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.AlbumEntity
 import com.metrolist.music.db.entities.FormatEntity
@@ -38,6 +42,8 @@ import com.metrolist.music.di.PlayerCache
 import com.metrolist.music.models.MediaMetadata
 import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.utils.InnerTubeXPlayer
+import com.metrolist.music.utils.SpotifyTokenManager
+import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.enumPreference
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -48,11 +54,16 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.sync.withPermit
 import okhttp3.OkHttpClient
 import timber.log.Timber
@@ -90,6 +101,7 @@ constructor(
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val downloadPreparations = Semaphore(3)
+    private val autoDownloadMutex = Mutex()
 
     val downloads = MutableStateFlow<Map<String, Download>>(emptyMap())
 
@@ -306,6 +318,78 @@ constructor(
             result.values
                 .filter { it.state == Download.STATE_COMPLETED }
                 .forEach { removeFromPlayerCache(it.request.id) }
+        }
+        scope.launch {
+            context.dataStore.data
+                .map { it[AutoDownloadOnLikeKey] ?: false }
+                .distinctUntilChanged()
+                .collectLatest { enabled ->
+                    if (!enabled) return@collectLatest
+                    launch { syncSpotifyLikedDownloads() }
+                    var prevLikedIds: Set<String>? = null
+                    database.likedSongs(SongSortType.CREATE_DATE, true).collect { likedSongs ->
+                        val currentLikedIds = likedSongs.mapTo(HashSet()) { it.id }
+                        val targets = if (prevLikedIds == null) {
+                            likedSongs
+                        } else {
+                            likedSongs.filter { it.id !in prevLikedIds!! }
+                        }
+                        prevLikedIds = currentLikedIds
+                        if (targets.isNotEmpty()) {
+                            autoDownloadMissingSongs(targets)
+                        }
+                    }
+                }
+        }
+    }
+
+    private suspend fun autoDownloadMissingSongs(songs: List<Song>) {
+        autoDownloadMutex.withLock {
+            val activeOrDone = setOf(
+                Download.STATE_COMPLETED,
+                Download.STATE_QUEUED,
+                Download.STATE_DOWNLOADING,
+                Download.STATE_RESTARTING,
+                Download.STATE_REMOVING,
+            )
+            songs.forEach { song ->
+                val memState = downloads.value[song.id]?.state
+                val indexState = runCatching { downloadManager.downloadIndex.getDownload(song.id)?.state }.getOrNull()
+                if (memState !in activeOrDone && indexState !in activeOrDone) {
+                    download(song)
+                }
+            }
+        }
+    }
+
+    private suspend fun syncSpotifyLikedDownloads() {
+        val prefs = context.dataStore.data.first()
+        if (prefs[EnableSpotifyKey] != true || prefs[SpotifyAccessTokenKey].isNullOrEmpty()) return
+        if (!SpotifyTokenManager.ensureAuthenticated()) return
+        val mapper = SpotifyYouTubeMapper(database)
+        val activeOrDone = setOf(
+            Download.STATE_COMPLETED,
+            Download.STATE_QUEUED,
+            Download.STATE_DOWNLOADING,
+            Download.STATE_RESTARTING,
+            Download.STATE_REMOVING,
+        )
+        var offset = 0
+        val pageSize = 50
+        while (context.dataStore.data.first()[AutoDownloadOnLikeKey] == true) {
+            val page = com.metrolist.spotify.Spotify.likedSongs(limit = pageSize, offset = offset).getOrNull() ?: break
+            val tracks = page.items.mapNotNull { it.track }
+            for (track in tracks) {
+                if (context.dataStore.data.first()[AutoDownloadOnLikeKey] != true) break
+                val metadata = runCatching { mapper.mapToYouTube(track) }.getOrNull() ?: continue
+                val memState = downloads.value[metadata.id]?.state
+                val indexState = runCatching { downloadManager.downloadIndex.getDownload(metadata.id)?.state }.getOrNull()
+                if (memState !in activeOrDone && indexState !in activeOrDone) {
+                    download(metadata)
+                }
+            }
+            if (offset + tracks.size >= page.total || tracks.isEmpty()) break
+            offset += pageSize
         }
     }
 

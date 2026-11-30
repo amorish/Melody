@@ -36,6 +36,12 @@ abstract class SpotifyPagedQueue(
     /** Short tag used in log messages (e.g. "SpotifyPlaylistQueue"). */
     protected abstract val logTag: String
 
+    /** Optional display title for the "Playing from" header. */
+    protected open val queueTitle: String? = null
+
+    /** Optional navigation route to open when tapping "Playing from". */
+    protected open val queueRoute: String? = null
+
     /**
      * Pre-ordered list of tracks to play verbatim (already filtered exactly as
      * the subclass wants, e.g. non-local), matching what the UI displays. When
@@ -116,13 +122,14 @@ abstract class SpotifyPagedQueue(
                 "(window $windowStart..$windowEnd, target=$targetIndex, total=$apiTotal)")
 
             Queue.Status(
-                title = null,
+                title = queueTitle,
                 items = resolvedItems,
                 mediaItemIndex = mediaItemIndex,
+                route = queueRoute,
             )
         } catch (e: Exception) {
             Timber.e(e, "$logTag: Failed initial fetch")
-            Queue.Status(title = null, items = emptyList(), mediaItemIndex = 0)
+            Queue.Status(title = queueTitle, items = emptyList(), mediaItemIndex = 0, route = queueRoute)
         }
     }
 
@@ -171,7 +178,7 @@ abstract class SpotifyPagedQueue(
             resolveOffset = allTracks.size
             apiHasMore = false
             Timber.d("$logTag: getFullStatus resolved ${resolvedItems.size} tracks (startIndex=$targetIndex)")
-            Queue.Status(title = null, items = resolvedItems, mediaItemIndex = mediaItemIndex)
+            Queue.Status(title = queueTitle, items = resolvedItems, mediaItemIndex = mediaItemIndex, route = queueRoute)
         } catch (e: Exception) {
             Timber.e(e, "$logTag: getFullStatus failed")
             null

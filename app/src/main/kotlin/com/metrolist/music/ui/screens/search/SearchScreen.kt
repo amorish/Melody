@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -39,6 +40,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
@@ -90,7 +92,6 @@ import com.metrolist.music.constants.SearchSourceKey
 import com.metrolist.music.db.entities.SearchHistory
 import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.HideOnScrollFAB
-import com.metrolist.music.ui.component.SpotifyPillChip
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
 import com.metrolist.music.ui.component.shimmer.TextPlaceholder
 import com.metrolist.music.ui.screens.MoodAndGenresButtonHeight
@@ -256,21 +257,11 @@ fun SearchScreen(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    SpotifyPillChip(
-                        label = stringResource(
-                            if (searchSource == SearchSource.LOCAL) R.string.filter_library else R.string.search_online,
-                        ),
-                        selected = searchSource == SearchSource.LOCAL,
-                        onClick = {
-                            searchSource =
-                                if (searchSource == SearchSource.ONLINE) {
-                                    SearchSource.LOCAL
-                                } else {
-                                    SearchSource.ONLINE
-                                }
-                        },
+                    SearchSourceToggle(
+                        searchSource = searchSource,
+                        onSelect = { searchSource = it },
                     )
 
                     IconButton(onClick = { navController.navigate("recognition") }) {
@@ -495,27 +486,11 @@ fun SearchScreen(
                         }
                     },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                searchSource =
-                                    if (searchSource == SearchSource.ONLINE) {
-                                        SearchSource.LOCAL
-                                    } else {
-                                        SearchSource.ONLINE
-                                    }
-                            },
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    when (searchSource) {
-                                        SearchSource.LOCAL -> R.drawable.library_music
-                                        SearchSource.ONLINE -> R.drawable.language
-                                    },
-                                ),
-                                contentDescription = null,
-                                tint = if (searchSource == SearchSource.LOCAL) SpotifyColors.Green else Color.White,
-                            )
-                        }
+                        SearchSourceToggle(
+                            searchSource = searchSource,
+                            onSelect = { searchSource = it },
+                            modifier = Modifier.padding(end = 8.dp),
+                        )
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = if (pureBlack) Color.Black else SpotifyColors.Background,
@@ -591,6 +566,50 @@ fun SearchScreen(
 
         onDispose {
             lifecycleOwner.lifecycle.removeObserver(observer)
+        }
+    }
+}
+
+@Composable
+private fun SearchSourceToggle(
+    searchSource: SearchSource,
+    onSelect: (SearchSource) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = CircleShape,
+        color = SpotifyColors.SurfaceElevated,
+        modifier = modifier,
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(3.dp),
+        ) {
+            listOf(
+                SearchSource.ONLINE to stringResource(R.string.online),
+                SearchSource.LOCAL to stringResource(R.string.filter_library),
+            ).forEach { (source, label) ->
+                val selected = searchSource == source
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .clip(CircleShape)
+                        .background(if (selected) SpotifyColors.Green else Color.Transparent)
+                        .clickable { onSelect(source) }
+                        .padding(horizontal = 10.dp, vertical = 5.dp),
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 12.sp,
+                        ),
+                        color = if (selected) Color.Black else SpotifyColors.TextSecondary,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
+            }
         }
     }
 }

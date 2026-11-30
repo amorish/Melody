@@ -21,9 +21,19 @@ class SpotifyPlaylistQueue(
     startIndex: Int = 0,
     mapper: SpotifyYouTubeMapper,
     preloadItem: MediaMetadata? = null,
+    private val title: String? = null,
 ) : SpotifyPagedQueue(startIndex, mapper, preloadItem) {
 
     override val logTag: String = "SpotifyPlaylistQueue"
+
+    override val queueTitle: String? = title
+
+    override val queueRoute: String =
+        if (playlistId.startsWith("album_")) {
+            "spotify_album/${playlistId.removePrefix("album_")}"
+        } else {
+            "spotify_playlist/$playlistId"
+        }
 
     override val providedTracks: List<SpotifyTrack>? = initialTracks.takeIf { it.isNotEmpty() }
 

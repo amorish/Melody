@@ -33,12 +33,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.basicMarquee
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -56,8 +58,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -70,6 +74,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Slider
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -96,6 +101,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
@@ -135,6 +141,8 @@ import coil3.imageLoader
 import coil3.request.ImageRequest
 import coil3.request.allowHardware
 import coil3.toBitmap
+import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.ArtistItem
 import com.metrolist.music.LocalDatabase
 import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalListenTogetherManager
@@ -165,6 +173,7 @@ import com.metrolist.music.extensions.metadata
 import com.metrolist.music.extensions.togglePlayPause
 import com.metrolist.music.extensions.toggleRepeatMode
 import com.metrolist.music.listentogether.RoomRole
+import com.metrolist.music.lyrics.LyricsUtils
 import com.metrolist.music.models.MediaMetadata
 import com.metrolist.music.ui.component.BottomSheet
 import com.metrolist.music.ui.component.BottomSheetState
@@ -184,6 +193,7 @@ import com.metrolist.music.ui.theme.PlayerSliderColors
 import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.ShowMediaInfo
 import com.metrolist.music.ui.utils.ShowOffsetDialog
+import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.makeTimeString
 import com.metrolist.music.utils.rememberEnumPreference
@@ -307,6 +317,10 @@ fun BottomSheetPlayer(
         state.collapseSoft()
     }
 
+    BackHandler(enabled = state.isExpanded && showInlineLyrics) {
+        showInlineLyrics = false
+    }
+
     val onBackgroundColor =
         when (playerBackground) {
             PlayerBackgroundStyle.DEFAULT -> MaterialTheme.colorScheme.secondary
@@ -319,9 +333,13 @@ fun BottomSheetPlayer(
             useDarkTheme && pureBlack
         }
 
+    val database = LocalDatabase.current
     val playbackState by playerConnection.playbackState.collectAsState()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val currentSong by playerConnection.currentSong.collectAsStateWithLifecycle(initialValue = null)
+    val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
+    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+    val queueRoute by playerConnection.queueRoute.collectAsStateWithLifecycle()
     val automix by playerConnection.service.automixItems.collectAsStateWithLifecycle()
     val repeatMode by playerConnection.repeatMode.collectAsStateWithLifecycle()
     val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
@@ -464,6 +482,94 @@ fun BottomSheetPlayer(
             gradientColors = emptyList()
         }
     }
+
+    val targetPlayingFromRoute =
+        queueRoute?.takeIf { it.isNotBlank() }
+            ?: if (queueTitle.isNullOrBlank()) {
+                mediaMetadata?.album?.id?.takeIf { it.isNotBlank() }?.let { "album/$it" }
+            } else {
+                null
+            }
+    val onPlayingFromClick: (() -> Unit)? =
+        remember(targetPlayingFromRoute) {
+            targetPlayingFromRoute?.let { route ->
+                {
+                    state.collapseSoft()
+                    navController.navigate(route) {
+                        launchSingleTop = true
+                    }
+                }
+            }
+        }
+
+    LaunchedEffect(state.isExpanded, mediaMetadata?.id, currentLyrics) {
+        val currentMeta = mediaMetadata
+        if (state.isExpanded && currentMeta != null && currentLyrics == null) {
+            delay(600)
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    val existing = database.lyrics(currentMeta.id).first()
+                    if (existing == null) {
+                        val entryPoint =
+                            EntryPointAccessors.fromApplication(
+                                context.applicationContext,
+                                com.metrolist.music.di.LyricsHelperEntryPoint::class.java,
+                            )
+                        val fetched = entryPoint.lyricsHelper().getLyrics(currentMeta)
+                        database.query {
+                            upsert(LyricsEntity(currentMeta.id, fetched.lyrics, fetched.provider))
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    val rawLyricsText =
+        remember(currentLyrics) {
+            currentLyrics
+                ?.lyrics
+                ?.takeIf { it.isNotBlank() && it != LyricsEntity.LYRICS_NOT_FOUND }
+                ?.trim()
+        }
+    val isSyncedLyrics =
+        remember(rawLyricsText) {
+            rawLyricsText != null && Regex("""\[\d{1,2}:\d{2}""").containsMatchIn(rawLyricsText)
+        }
+    val parsedLyrics =
+        remember(rawLyricsText, isSyncedLyrics) {
+            if (rawLyricsText != null && isSyncedLyrics) {
+                LyricsUtils.parseLyrics(rawLyricsText).filter { it.text.isNotBlank() }
+            } else {
+                emptyList()
+            }
+        }
+    val plainLyricsLines =
+        remember(rawLyricsText, isSyncedLyrics, parsedLyrics) {
+            when {
+                rawLyricsText == null -> emptyList()
+                isSyncedLyrics -> parsedLyrics.map { it.text }
+                else -> rawLyricsText.lines().map { it.trim() }.filter { it.isNotBlank() }
+            }
+        }
+    val currentLyricIndex by remember(parsedLyrics) {
+        derivedStateOf {
+            if (parsedLyrics.isNotEmpty()) {
+                LyricsUtils.findCurrentLineIndex(parsedLyrics, effectivePosition)
+            } else {
+                -1
+            }
+        }
+    }
+    val currentOneLineLyric =
+        remember(parsedLyrics, currentLyricIndex, plainLyricsLines) {
+            when {
+                parsedLyrics.isNotEmpty() ->
+                    parsedLyrics.getOrNull(currentLyricIndex.coerceAtLeast(0))?.text
+                plainLyricsLines.isNotEmpty() -> plainLyricsLines.first()
+                else -> null
+            }
+        }
 
     val TextBackgroundColor by animateColorAsState(
         targetValue =
@@ -1047,74 +1153,84 @@ fun BottomSheetPlayer(
                     ) {
                         if (mediaMetadata.explicit) MIcon.Explicit()
 
-                        if (mediaMetadata.artists.any { it.name.isNotBlank() }) {
-                            val annotatedString =
-                                buildAnnotatedString {
-                                    mediaMetadata.artists.forEachIndexed { index, artist ->
-                                        val tag = "artist_${artist.id.orEmpty()}"
-                                        pushStringAnnotation(tag = tag, annotation = artist.id.orEmpty())
-                                        withStyle(SpanStyle(color = TextBackgroundColor, fontSize = 16.sp)) {
-                                            append(artist.name)
+                        val validArtists = mediaMetadata.artists.filter { it.name.isNotBlank() }
+                        if (validArtists.isNotEmpty()) {
+                            var resolvingArtist by remember { mutableStateOf(false) }
+                            val onArtistClick: (MediaMetadata.Artist) -> Unit = { artist ->
+                                val directId = artist.id?.takeIf { it.isNotBlank() }
+                                if (directId != null && (directId.startsWith("UC") || directId.startsWith("FEmusic_library_privately_owned_artist"))) {
+                                    state.collapseSoft()
+                                    navController.navigate("artist/$directId")
+                                } else if (!resolvingArtist) {
+                                    resolvingArtist = true
+                                    scope.launch {
+                                        try {
+                                            val artistName = artist.name.trim()
+                                            val dbArtist = withContext(Dispatchers.IO) {
+                                                database.artistByName(artistName)
+                                            }
+                                            val cachedYtId = dbArtist?.id?.takeIf {
+                                                it.startsWith("UC") || it.startsWith("FEmusic_library_privately_owned_artist")
+                                            }
+                                            val resolvedId =
+                                                cachedYtId
+                                                    ?: withContext(Dispatchers.IO) {
+                                                        val items =
+                                                            YouTube
+                                                                .search(
+                                                                    artistName,
+                                                                    YouTube.SearchFilter.FILTER_ARTIST,
+                                                                ).getOrNull()
+                                                                ?.items
+                                                                .orEmpty()
+                                                                .filterIsInstance<ArtistItem>()
+                                                        items
+                                                            .firstOrNull {
+                                                                it.title.equals(artistName, ignoreCase = true)
+                                                            }?.id
+                                                            ?: items.firstOrNull()?.id
+                                                    }
+                                                    ?: dbArtist?.id?.takeIf { it.isNotBlank() }
+                                                    ?: directId
+                                            state.collapseSoft()
+                                            if (!resolvedId.isNullOrBlank()) {
+                                                navController.navigate("artist/$resolvedId")
+                                            } else {
+                                                navController.navigate(SearchRoutes.resultRoute(artistName))
+                                            }
+                                        } finally {
+                                            resolvingArtist = false
                                         }
-                                        pop()
-                                        if (index != mediaMetadata.artists.lastIndex) append(", ")
                                     }
                                 }
+                            }
 
-                            Box(
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
                                 modifier =
                                     Modifier
                                         .fillMaxWidth()
-                                        .basicMarquee(iterations = 1, initialDelayMillis = 3000, velocity = 30.dp)
-                                        .padding(end = 12.dp),
+                                        .padding(end = 12.dp)
+                                        .horizontalScroll(rememberScrollState()),
                             ) {
-                                var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
-                                var clickOffset by remember { mutableStateOf<Offset?>(null) }
-                                Text(
-                                    text = annotatedString,
-                                    style = MaterialTheme.typography.titleMedium.copy(color = TextBackgroundColor),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    onTextLayout = { layoutResult = it },
-                                    modifier =
-                                        Modifier
-                                            .pointerInput(Unit) {
-                                                awaitPointerEventScope {
-                                                    while (true) {
-                                                        val event = awaitPointerEvent()
-                                                        val tapPosition = event.changes.firstOrNull()?.position
-                                                        if (tapPosition != null) {
-                                                            clickOffset = tapPosition
-                                                        }
-                                                    }
-                                                }
-                                            }.combinedClickable(
+                                validArtists.forEachIndexed { index, artist ->
+                                    Text(
+                                        text = artist.name,
+                                        style =
+                                            MaterialTheme.typography.titleMedium.copy(
+                                                color = TextBackgroundColor,
+                                                fontSize = 16.sp,
+                                            ),
+                                        maxLines = 1,
+                                        modifier =
+                                            Modifier.combinedClickable(
                                                 enabled = true,
                                                 indication = null,
                                                 interactionSource = remember { MutableInteractionSource() },
-                                                onClick = {
-                                                    val tapPosition = clickOffset
-                                                    val layout = layoutResult
-                                                    if (tapPosition != null && layout != null) {
-                                                        val offset = layout.getOffsetForPosition(tapPosition)
-                                                        annotatedString
-                                                            .getStringAnnotations(offset, offset)
-                                                            .firstOrNull()
-                                                            ?.let { ann ->
-                                                                val artistId = ann.item
-                                                                if (artistId.isNotBlank()) {
-                                                                    state.collapseSoft()
-                                                                    navController.navigate("artist/$artistId")
-                                                                }
-                                                            }
-                                                    }
-                                                },
+                                                onClick = { onArtistClick(artist) },
                                                 onLongClick = {
-                                                    val clip =
-                                                        ClipData.newPlainText(
-                                                            copiedArtistStr,
-                                                            annotatedString,
-                                                        )
+                                                    val allArtists = validArtists.joinToString(", ") { it.name }
+                                                    val clip = ClipData.newPlainText(copiedArtistStr, allArtists)
                                                     clipboardManager.setPrimaryClip(clip)
                                                     Toast
                                                         .makeText(
@@ -1124,7 +1240,19 @@ fun BottomSheetPlayer(
                                                         ).show()
                                                 },
                                             ),
-                                )
+                                    )
+                                    if (index != validArtists.lastIndex) {
+                                        Text(
+                                            text = ", ",
+                                            style =
+                                                MaterialTheme.typography.titleMedium.copy(
+                                                    color = TextBackgroundColor,
+                                                    fontSize = 16.sp,
+                                                ),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -1137,7 +1265,6 @@ fun BottomSheetPlayer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (showInlineLyrics) {
-                        val currentLyrics by playerConnection.currentLyrics.collectAsStateWithLifecycle(initialValue = null)
                         IconButton(
                             onClick = { isFullScreen = !isFullScreen },
                             modifier = Modifier.size(36.dp),
@@ -1763,6 +1890,7 @@ fun BottomSheetPlayer(
                                             }
                                         }
                                     },
+                                    onPlayingFromClick = onPlayingFromClick,
                                 )
                             }
                         }
@@ -1792,66 +1920,165 @@ fun BottomSheetPlayer(
                     targetValue = if (isFullScreen) 0.dp else queueSheetState.collapsedBound,
                     label = "bottomPadding",
                 )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                val portraitScrollState = rememberScrollState()
+                LaunchedEffect(state.isExpanded, showInlineLyrics) {
+                    if (!state.isExpanded || showInlineLyrics) {
+                        portraitScrollState.scrollTo(0)
+                    }
+                }
+                BoxWithConstraints(
                     modifier =
                         Modifier
+                            .fillMaxSize()
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                            .padding(bottom = bottomPadding)
-                            .animateContentSize(),
+                            .padding(bottom = bottomPadding),
                 ) {
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        // Remember lambdas to prevent unnecessary recomposition
-                        val currentSliderPosition by rememberUpdatedState(sliderPosition)
-                        val sliderPositionProvider = remember { { currentSliderPosition } }
-                        val isExpandedProvider = remember(state) { { state.isExpanded } }
-                        AnimatedContent(
-                            targetState = showInlineLyrics,
-                            label = "Lyrics",
-                            transitionSpec = { fadeIn() togetherWith fadeOut() },
-                        ) { showLyrics ->
-                            if (showLyrics) {
+                    val heroViewportHeight = (maxHeight - 16.dp).coerceAtLeast(460.dp)
+                    val currentSliderPosition by rememberUpdatedState(sliderPosition)
+                    val sliderPositionProvider = remember { { currentSliderPosition } }
+                    val isExpandedProvider = remember(state) { { state.isExpanded } }
+
+                    if (showInlineLyrics) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .animateContentSize(),
+                        ) {
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier.weight(1f),
+                            ) {
                                 InlineLyricsView(
                                     mediaMetadata = mediaMetadata,
-                                    showLyrics = showLyrics,
+                                    showLyrics = true,
                                     positionProvider = { effectivePosition },
                                 )
-                            } else {
-                                Thumbnail(
-                                    sliderPositionProvider = sliderPositionProvider,
-                                    modifier = Modifier.nestedScroll(state.preUpPostDownNestedScrollConnection),
-                                    isPlayerExpanded = isExpandedProvider,
-                                    isListenTogetherGuest = isListenTogetherGuest,
-                                    onCollapse = state::collapseSoft,
-                                    onMoreClick = {
-                                        mediaMetadata?.let { meta ->
-                                            menuState.show {
-                                                PlayerMenu(
-                                                    mediaMetadata = meta,
-                                                    playerBottomSheetState = state,
-                                                    onShowDetailsDialog = {
-                                                        bottomSheetPageState.show {
-                                                            ShowMediaInfo(meta.id)
-                                                        }
-                                                    },
-                                                    onDismiss = menuState::dismiss,
-                                                )
-                                            }
-                                        }
-                                    },
-                                )
+                                IconButton(
+                                    onClick = { showInlineLyrics = false },
+                                    modifier =
+                                        Modifier
+                                            .align(Alignment.TopEnd)
+                                            .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Top))
+                                            .padding(top = 8.dp, end = 12.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.close),
+                                        contentDescription = stringResource(R.string.close),
+                                        tint = TextBackgroundColor,
+                                    )
+                                }
                             }
+
+                            mediaMetadata?.let {
+                                controlsContent(it)
+                            }
+
+                            Spacer(Modifier.height(30.dp))
+                        }
+                    } else {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            modifier =
+                                Modifier
+                                    .fillMaxSize()
+                                    .nestedScroll(state.preUpPostDownNestedScrollConnection)
+                                    .verticalScroll(portraitScrollState),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier.fillMaxWidth().height(heroViewportHeight),
+                            ) {
+                                Box(
+                                    contentAlignment = Alignment.Center,
+                                    modifier = Modifier.weight(1f),
+                                ) {
+                                    Thumbnail(
+                                        sliderPositionProvider = sliderPositionProvider,
+                                        modifier = Modifier.fillMaxSize(),
+                                        isPlayerExpanded = isExpandedProvider,
+                                        isListenTogetherGuest = isListenTogetherGuest,
+                                        onCollapse = state::collapseSoft,
+                                        onMoreClick = {
+                                            mediaMetadata?.let { meta ->
+                                                menuState.show {
+                                                    PlayerMenu(
+                                                        mediaMetadata = meta,
+                                                        playerBottomSheetState = state,
+                                                        onShowDetailsDialog = {
+                                                            bottomSheetPageState.show {
+                                                                ShowMediaInfo(meta.id)
+                                                            }
+                                                        },
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            }
+                                        },
+                                        onPlayingFromClick = onPlayingFromClick,
+                                    )
+                                }
+
+                                if (!currentOneLineLyric.isNullOrBlank()) {
+                                    Box(
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .padding(horizontal = PlayerHorizontalPadding)
+                                                .padding(top = 4.dp, bottom = 10.dp)
+                                                .clickable(
+                                                    interactionSource = remember { MutableInteractionSource() },
+                                                    indication = null,
+                                                    onClick = { showInlineLyrics = true },
+                                                ),
+                                    ) {
+                                        AnimatedContent(
+                                            targetState = currentOneLineLyric,
+                                            label = "OneLineLyric",
+                                            transitionSpec = { fadeIn() togetherWith fadeOut() },
+                                        ) { lineText ->
+                                            Text(
+                                                text = lineText,
+                                                style =
+                                                    MaterialTheme.typography.bodyMedium.copy(
+                                                        fontSize = 14.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                    ),
+                                                color = TextBackgroundColor.copy(alpha = 0.9f),
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.fillMaxWidth(),
+                                            )
+                                        }
+                                    }
+                                } else {
+                                    Spacer(Modifier.height(8.dp))
+                                }
+
+                                mediaMetadata?.let {
+                                    controlsContent(it)
+                                }
+
+                                Spacer(Modifier.height(16.dp))
+                            }
+
+                            LyricsPreviewCard(
+                                gradientColors = gradientColors,
+                                playerBackground = playerBackground,
+                                currentLyrics = currentLyrics,
+                                isSyncedLyrics = isSyncedLyrics,
+                                parsedLyricsLines = plainLyricsLines,
+                                currentLyricIndex = currentLyricIndex,
+                                onShowLyricsClick = { showInlineLyrics = true },
+                                modifier =
+                                    Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = PlayerHorizontalPadding)
+                                        .padding(top = 12.dp, bottom = 28.dp),
+                            )
                         }
                     }
-
-                    mediaMetadata?.let {
-                        controlsContent(it)
-                    }
-
-                    Spacer(Modifier.height(30.dp))
                 }
             }
         }
@@ -1881,6 +2108,133 @@ fun BottomSheetPlayer(
                     showInlineLyrics = !showInlineLyrics
                 },
             )
+        }
+    }
+}
+
+@Composable
+private fun LyricsPreviewCard(
+    gradientColors: List<Color>,
+    playerBackground: PlayerBackgroundStyle,
+    currentLyrics: LyricsEntity?,
+    isSyncedLyrics: Boolean,
+    parsedLyricsLines: List<String>,
+    currentLyricIndex: Int,
+    onShowLyricsClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cardBackgroundColor =
+        remember(gradientColors, playerBackground) {
+            val dominant = gradientColors.firstOrNull()
+            when {
+                playerBackground == PlayerBackgroundStyle.GRADIENT && dominant != null ->
+                    lerp(SpotifyColors.SurfaceHigh, dominant, 0.72f)
+                else -> SpotifyColors.SurfaceHigh
+            }
+        }
+    val cardContentColor = Color.White
+    val activeIdx = currentLyricIndex.coerceAtLeast(0)
+    val windowLines =
+        remember(parsedLyricsLines, isSyncedLyrics, activeIdx) {
+            if (parsedLyricsLines.isEmpty()) {
+                emptyList()
+            } else if (!isSyncedLyrics) {
+                parsedLyricsLines.take(5).mapIndexed { index, text -> index to text }
+            } else {
+                val start =
+                    when {
+                        activeIdx <= 1 -> 0
+                        else -> (activeIdx - 1).coerceAtMost((parsedLyricsLines.size - 5).coerceAtLeast(0))
+                    }
+                val end = (start + 5).coerceAtMost(parsedLyricsLines.size)
+                (start until end).map { idx -> idx to parsedLyricsLines[idx] }
+            }
+        }
+
+    Surface(
+        onClick = onShowLyricsClick,
+        shape = RoundedCornerShape(16.dp),
+        color = cardBackgroundColor,
+        contentColor = cardContentColor,
+        modifier = modifier,
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 18.dp, vertical = 18.dp),
+        ) {
+            Text(
+                text = stringResource(R.string.lyrics_preview),
+                style =
+                    MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                color = cardContentColor,
+            )
+
+            Spacer(Modifier.height(14.dp))
+
+            when {
+                currentLyrics == null -> {
+                    Text(
+                        text = stringResource(R.string.loading_lyrics),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = cardContentColor.copy(alpha = 0.72f),
+                    )
+                }
+
+                windowLines.isEmpty() -> {
+                    Text(
+                        text = stringResource(R.string.no_lyrics_found),
+                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                        color = cardContentColor.copy(alpha = 0.72f),
+                    )
+                }
+
+                else -> {
+                    Column(
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        windowLines.forEach { (lineIndex, lineText) ->
+                            val isCurrent = !isSyncedLyrics || lineIndex == activeIdx
+                            Text(
+                                text = lineText,
+                                style =
+                                    MaterialTheme.typography.titleLarge.copy(
+                                        fontSize = 19.sp,
+                                        lineHeight = 25.sp,
+                                        fontWeight = FontWeight.Bold,
+                                    ),
+                                color = cardContentColor.copy(alpha = if (isCurrent) 1f else 0.78f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(18.dp))
+
+            Surface(
+                onClick = onShowLyricsClick,
+                shape = CircleShape,
+                color = Color.White,
+                contentColor = Color.Black,
+            ) {
+                Text(
+                    text = stringResource(R.string.show_lyrics),
+                    style =
+                        MaterialTheme.typography.labelLarge.copy(
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold,
+                        ),
+                    modifier = Modifier.padding(horizontal = 18.dp, vertical = 9.dp),
+                )
+            }
         }
     }
 }

@@ -6,11 +6,11 @@
     android:viewportHeight="24.0">
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M18,21H3V6h1v14h14V21z"
-        android:strokeWidth="1.0"
-        android:strokeColor="@android:color/white"
-        android:strokeLineCap="butt" />
+        android:pathData="M14,4.1c.24-.14,.56-.14,.8,0l4.8,2.78c.24,.14,.4,.41,.4,.69v11.63c0,.44-.32,.8-.8,.8h-4.8c-.24,0-.4-.09-.56-.23-.16-.15-.24-.35-.24-.57V4.8c0-.29,.16-.55,.4-.7Z" />
     <path
         android:fillColor="@android:color/white"
-        android:pathData="M21,3v15H6V3H21zM16,6h-3v5.28C12.7,11.11 12.37,11 12,11c-1.1,0 -2,0.9 -2,2s0.9,2 2,2s2,-0.9 2,-2V8h2V6z" />
+        android:pathData="M4.8,20c-.48,0-.8-.36-.8-.8V4.8c0-.44,.32-.8,.8-.8s.8,.36,.8,.8v14.4c0,.44-.32,.8-.8,.8Z" />
+    <path
+        android:fillColor="@android:color/white"
+        android:pathData="M9.6,20c-.48,0-.8-.36-.8-.8V4.8c0-.44,.32-.8,.8-.8s.8,.36,.8,.8v14.4c0,.44-.32,.8-.8,.8Z" />
 </vector>

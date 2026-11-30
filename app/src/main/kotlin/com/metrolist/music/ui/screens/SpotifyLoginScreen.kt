@@ -81,12 +81,16 @@ import androidx.navigation.NavController
 import androidx.webkit.WebSettingsCompat
 import androidx.webkit.WebViewFeature
 import com.metrolist.music.R
+import com.metrolist.music.constants.EnableSpotifyKey
 import com.metrolist.music.constants.SpotifyAccessTokenKey
+import com.metrolist.music.constants.SpotifyAvatarUrlKey
 import com.metrolist.music.constants.SpotifySpDcKey
 import com.metrolist.music.constants.SpotifySpKeyKey
 import com.metrolist.music.constants.SpotifyTokenExpiryKey
 import com.metrolist.music.constants.SpotifyUserIdKey
 import com.metrolist.music.constants.SpotifyUsernameKey
+import com.metrolist.music.constants.UseSpotifyHomeKey
+import com.metrolist.music.constants.UseSpotifySearchKey
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
@@ -1222,11 +1226,17 @@ private fun completeSpotifyLoginWithCookies(
             }
             Timber.d("SpotifyLogin: fetching user profile...")
 
+            var profileAvatarUrl = ""
             Spotify.me().onSuccess { user ->
                 Timber.d("SpotifyLogin: logged in as ${user.displayName} (${user.id})")
+                profileAvatarUrl =
+                    user.images.maxByOrNull { it.width ?: 0 }?.url
+                        ?: user.images.firstOrNull()?.url
+                        ?: ""
                 context.dataStore.edit { prefs ->
                     prefs[SpotifyUsernameKey] = user.displayName ?: user.id
                     prefs[SpotifyUserIdKey] = user.id
+                    prefs[SpotifyAvatarUrlKey] = profileAvatarUrl
                 }
             }.onFailure { e ->
                 Timber.w(e, "SpotifyLogin: could not fetch profile (non-fatal)")
@@ -1235,6 +1245,9 @@ private fun completeSpotifyLoginWithCookies(
             context.dataStore.edit { prefs ->
                 prefs[SpotifyAccessTokenKey] = token.accessToken
                 prefs[SpotifyTokenExpiryKey] = token.accessTokenExpirationTimestampMs
+                prefs[EnableSpotifyKey] = true
+                if (UseSpotifyHomeKey !in prefs) prefs[UseSpotifyHomeKey] = true
+                if (UseSpotifySearchKey !in prefs) prefs[UseSpotifySearchKey] = true
             }
 
             withContext(Dispatchers.Main) {

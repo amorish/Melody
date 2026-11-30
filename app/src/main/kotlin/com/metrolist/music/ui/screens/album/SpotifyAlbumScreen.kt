@@ -10,6 +10,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
@@ -168,75 +169,87 @@ fun SpotifyAlbumScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    Text(
-                        text = album?.name ?: "",
-                        style = MaterialTheme.typography.headlineSmall.copy(
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp),
+                    ) {
+                        Column(
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Text(
+                                text = album?.name ?: "",
+                                style = MaterialTheme.typography.headlineSmall.copy(
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                    Text(
-                        text = album?.artists?.joinToString { it.name } ?: "",
-                        style = MaterialTheme.typography.titleSmall.copy(
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = Color.White,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 16.dp),
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = album?.artists?.joinToString { it.name } ?: "",
+                                style = MaterialTheme.typography.titleSmall.copy(
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                                color = Color.White,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(4.dp))
 
-                    val metaInfo = buildList {
-                        album?.albumType?.replaceFirstChar { it.uppercase() }?.let { add(it) }
-                        album?.releaseDate?.take(4)?.let { add(it) }
-                        if (tracks.isNotEmpty()) {
-                            add(pluralStringResource(R.plurals.n_song, tracks.size, tracks.size))
+                            val metaInfo = buildList {
+                                album?.albumType?.replaceFirstChar { it.uppercase() }?.let { add(it) }
+                                album?.releaseDate?.take(4)?.let { add(it) }
+                                if (tracks.isNotEmpty()) {
+                                    add(pluralStringResource(R.plurals.n_song, tracks.size, tracks.size))
+                                }
+                            }
+                            if (metaInfo.isNotEmpty()) {
+                                Text(
+                                    text = metaInfo.joinToString(" • "),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = SpotifyColors.TextSecondary,
+                                )
+                            }
                         }
-                    }
-                    if (metaInfo.isNotEmpty()) {
-                        Text(
-                            text = metaInfo.joinToString(" • "),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = SpotifyColors.TextSecondary,
-                            modifier = Modifier.padding(horizontal = 16.dp),
-                        )
-                    }
 
-                    if (!isLoading && tracks.isNotEmpty()) {
-                        Spacer(modifier = Modifier.height(10.dp))
-                        SpotifyDetailActionRow(
-                            onPlayClick = {
-                                val albumId = album?.id ?: return@SpotifyDetailActionRow
-                                if (tracks.isEmpty()) return@SpotifyDetailActionRow
-                                playerConnection.playQueue(
-                                    SpotifyPlaylistQueue(
-                                        playlistId = "album_$albumId",
-                                        initialTracks = tracks,
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
+                        if (!isLoading && tracks.isNotEmpty()) {
+                            Spacer(modifier = Modifier.width(12.dp))
+                            SpotifyDetailActionRow(
+                                fillMaxWidth = false,
+                                contentPadding = PaddingValues(0.dp),
+                                onPlayClick = {
+                                    val albumId = album?.id ?: return@SpotifyDetailActionRow
+                                    if (tracks.isEmpty()) return@SpotifyDetailActionRow
+                                    playerConnection.playQueue(
+                                        SpotifyPlaylistQueue(
+                                            playlistId = "album_$albumId",
+                                            initialTracks = tracks,
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            title = album?.name,
+                                        )
                                     )
-                                )
-                            },
-                            onShuffleClick = {
-                                val albumId = album?.id ?: return@SpotifyDetailActionRow
-                                val shuffled = tracks.shuffled()
-                                if (shuffled.isEmpty()) return@SpotifyDetailActionRow
-                                playerConnection.playQueue(
-                                    SpotifyPlaylistQueue(
-                                        playlistId = "album_$albumId",
-                                        initialTracks = shuffled,
-                                        startIndex = 0,
-                                        mapper = viewModel.mapper,
+                                },
+                                onShuffleClick = {
+                                    val albumId = album?.id ?: return@SpotifyDetailActionRow
+                                    val shuffled = tracks.shuffled()
+                                    if (shuffled.isEmpty()) return@SpotifyDetailActionRow
+                                    playerConnection.playQueue(
+                                        SpotifyPlaylistQueue(
+                                            playlistId = "album_$albumId",
+                                            initialTracks = shuffled,
+                                            startIndex = 0,
+                                            mapper = viewModel.mapper,
+                                            title = album?.name,
+                                        )
                                     )
-                                )
-                            },
-                        )
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -329,6 +342,7 @@ fun SpotifyAlbumScreen(
                                     initialTracks = tracks,
                                     startIndex = index,
                                     mapper = viewModel.mapper,
+                                    title = album?.name,
                                 )
                             )
                         }

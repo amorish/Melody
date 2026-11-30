@@ -170,22 +170,13 @@ fun AppNavigationBar(
     val haptics = LocalHapticFeedback.current
     val viewConfiguration = LocalViewConfiguration.current
 
-    val backgroundBrush = if (pureBlack) {
-        Brush.verticalGradient(
-            colors = listOf(
-                Color.Black.copy(alpha = 0.92f),
-                Color.Black,
-            )
-        )
-    } else {
-        Brush.verticalGradient(
-            colors = listOf(
-                SpotifyColors.Background.copy(alpha = 0.88f),
-                Color(0xF5101010),
-                SpotifyColors.NavBarBottom,
-            )
-        )
-    }
+    val bottomColor = if (pureBlack) Color.Black else SpotifyColors.NavBarBottom
+    val backgroundBrush = Brush.verticalGradient(
+        0.0f to Color.Transparent,
+        0.28f to bottomColor.copy(alpha = 0.45f),
+        0.65f to bottomColor.copy(alpha = 0.88f),
+        1.0f to bottomColor,
+    )
 
     Box(
         modifier = modifier

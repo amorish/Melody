@@ -41,6 +41,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -60,6 +61,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import com.metrolist.innertube.models.AlbumItem
+import com.metrolist.innertube.models.ArtistItem
+import com.metrolist.innertube.models.PlaylistItem
 import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.music.LocalPlayerAwareWindowInsets
@@ -95,6 +99,7 @@ fun ChartsScreen(
 
     val chartsPage by viewModel.chartsPage.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
+    val error by viewModel.error.collectAsStateWithLifecycle()
 
     val lazyListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
@@ -129,7 +134,7 @@ fun ChartsScreen(
                     .fillMaxSize()
                     .padding(paddingValues),
         ) {
-            if (isLoading || chartsPage == null) {
+            if (isLoading && chartsPage == null) {
                 ShimmerHost(
                     modifier = Modifier.fillMaxSize(),
                 ) {
@@ -209,6 +214,24 @@ fun ChartsScreen(
                         }
                     }
                 }
+            } else if (chartsPage?.sections.isNullOrEmpty()) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = error ?: stringResource(R.string.error_unknown),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(modifier = Modifier.height(12.dp))
+                    OutlinedButton(onClick = { viewModel.loadCharts() }) {
+                        Text(stringResource(R.string.retry))
+                    }
+                }
             } else {
                 LazyColumn(
                     state = lazyListState,
@@ -228,80 +251,50 @@ fun ChartsScreen(
                                 modifier = Modifier.animateItem(),
                             )
                         }
-                        item(key = "section_content_${section.title}") {
-                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                                val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.9f
-                                val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+                        val songItems = section.items.filterIsInstance<SongItem>().distinctBy { it.id }
+                        if (songItems.isNotEmpty()) {
+                            item(key = "section_content_${section.title}") {
+                                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                    val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.9f
+                                    val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
 
-                                val lazyGridState = rememberLazyGridState()
-                                val snapLayoutInfoProvider =
-                                    remember(lazyGridState) {
-                                        SnapLayoutInfoProvider(
-                                            lazyGridState = lazyGridState,
-                                            positionInLayout = { layoutSize, itemSize ->
-                                                (layoutSize * horizontalLazyGridItemWidthFactor / 2f - itemSize / 2f)
-                                            },
-                                        )
-                                    }
+                                    val lazyGridState = rememberLazyGridState()
+                                    val snapLayoutInfoProvider =
+                                        remember(lazyGridState) {
+                                            SnapLayoutInfoProvider(
+                                                lazyGridState = lazyGridState,
+                                                positionInLayout = { layoutSize, itemSize ->
+                                                    (layoutSize * horizontalLazyGridItemWidthFactor / 2f - itemSize / 2f)
+                                                },
+                                            )
+                                        }
 
-                                LazyHorizontalGrid(
-                                    state = lazyGridState,
-                                    rows = GridCells.Fixed(4),
-                                    flingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider),
-                                    contentPadding =
-                                        WindowInsets.systemBars
-                                            .only(WindowInsetsSides.Horizontal)
-                                            .asPaddingValues(),
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .height(ListItemHeight * 4)
-                                            .animateItem(),
-                                ) {
-                                    items(
-                                        items = section.items.filterIsInstance<SongItem>().distinctBy { it.id },
-                                        key = { "charts_song_${it.id}" },
-                                    ) { song ->
-                                        YouTubeListItem(
-                                            item = song,
-                                            isActive = song.id == mediaMetadata?.id,
-                                            isPlaying = isPlaying,
-                                            isSwipeable = false,
-                                            trailingContent = {
-                                                IconButton(
-                                                    onClick = {
-                                                        menuState.show {
-                                                            YouTubeSongMenu(
-                                                                song = song,
-                                                                onDismiss = menuState::dismiss,
-                                                            )
-                                                        }
-                                                    },
-                                                ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.more_vert),
-                                                        contentDescription = null,
-                                                    )
-                                                }
-                                            },
-                                            modifier =
-                                                Modifier
-                                                    .width(horizontalLazyGridItemWidth)
-                                                    .combinedClickable(
+                                    LazyHorizontalGrid(
+                                        state = lazyGridState,
+                                        rows = GridCells.Fixed(4),
+                                        flingBehavior = rememberSnapFlingBehavior(snapLayoutInfoProvider),
+                                        contentPadding =
+                                            WindowInsets.systemBars
+                                                .only(WindowInsetsSides.Horizontal)
+                                                .asPaddingValues(),
+                                        modifier =
+                                            Modifier
+                                                .fillMaxWidth()
+                                                .height(ListItemHeight * 4)
+                                                .animateItem(),
+                                    ) {
+                                        items(
+                                            items = songItems,
+                                            key = { "charts_song_${it.id}" },
+                                        ) { song ->
+                                            YouTubeListItem(
+                                                item = song,
+                                                isActive = song.id == mediaMetadata?.id,
+                                                isPlaying = isPlaying,
+                                                isSwipeable = false,
+                                                trailingContent = {
+                                                    IconButton(
                                                         onClick = {
-                                                            if (song.id == mediaMetadata?.id) {
-                                                                playerConnection.togglePlayPause()
-                                                            } else {
-                                                                playerConnection.playQueue(
-                                                                    YouTubeQueue(
-                                                                        endpoint = WatchEndpoint(videoId = song.id),
-                                                                        preloadItem = song.toMediaMetadata(),
-                                                                    ),
-                                                                )
-                                                            }
-                                                        },
-                                                        onLongClick = {
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             menuState.show {
                                                                 YouTubeSongMenu(
                                                                     song = song,
@@ -309,7 +302,75 @@ fun ChartsScreen(
                                                                 )
                                                             }
                                                         },
-                                                    ),
+                                                    ) {
+                                                        Icon(
+                                                            painter = painterResource(R.drawable.more_vert),
+                                                            contentDescription = null,
+                                                        )
+                                                    }
+                                                },
+                                                modifier =
+                                                    Modifier
+                                                        .width(horizontalLazyGridItemWidth)
+                                                        .combinedClickable(
+                                                            onClick = {
+                                                                if (song.id == mediaMetadata?.id) {
+                                                                    playerConnection.togglePlayPause()
+                                                                } else {
+                                                                    playerConnection.playQueue(
+                                                                        YouTubeQueue(
+                                                                            endpoint = WatchEndpoint(videoId = song.id),
+                                                                            preloadItem = song.toMediaMetadata(),
+                                                                        ),
+                                                                    )
+                                                                }
+                                                            },
+                                                            onLongClick = {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                                menuState.show {
+                                                                    YouTubeSongMenu(
+                                                                        song = song,
+                                                                        onDismiss = menuState::dismiss,
+                                                                    )
+                                                                }
+                                                            },
+                                                        ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        } else {
+                            item(key = "section_grid_${section.title}") {
+                                LazyRow(
+                                    contentPadding =
+                                        WindowInsets.systemBars
+                                            .only(WindowInsetsSides.Horizontal)
+                                            .asPaddingValues(),
+                                    modifier = Modifier.animateItem(),
+                                ) {
+                                    items(
+                                        items = section.items.distinctBy { it.id },
+                                        key = { "charts_item_${section.title}_${it.id}" },
+                                    ) { item ->
+                                        YouTubeGridItem(
+                                            item = item,
+                                            isActive = false,
+                                            isPlaying = isPlaying,
+                                            coroutineScope = coroutineScope,
+                                            modifier =
+                                                Modifier
+                                                    .combinedClickable(
+                                                        onClick = {
+                                                            when (item) {
+                                                                is AlbumItem -> navController.navigate("album/${item.id}")
+                                                                is PlaylistItem -> navController.navigate("online_playlist/${item.id}")
+                                                                is ArtistItem -> navController.navigate("artist/${item.id}")
+                                                                else -> Unit
+                                                            }
+                                                        },
+                                                    )
+                                                    .animateItem(),
                                         )
                                     }
                                 }
