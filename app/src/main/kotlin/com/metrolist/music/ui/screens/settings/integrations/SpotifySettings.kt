@@ -5,7 +5,7 @@
 
 package com.metrolist.music.ui.screens.settings.integrations
 
-import android.webkit.CookieManager
+import com.metrolist.music.ui.screens.clearSpotifyCookies
 import android.widget.Toast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -163,7 +163,7 @@ fun SpotifySettings(
                         spotifyUsername = ""
                         spotifyUserId = ""
                         onEnableSpotifyChange(false)
-                        CookieManager.getInstance().removeAllCookies(null)
+                        clearSpotifyCookies()
                         // Clear all user-specific Spotify caches so a subsequent login
                         // (possibly a different account) never surfaces stale data.
                         SpotifyMetadataRegistry.clearAll()

@@ -2,16 +2,9 @@
  * Metrolist Project (C) 2026
  * Licensed under GPL-3.0 | See git history for contributors
  *
- * Spotify login using an embedded WebView.
- * Loads Spotify's web login page, which supports all auth methods
- * (email/password, Facebook, Google, Apple). After successful login,
- * the WebView redirect to open.spotify.com is intercepted and the
- * sp_dc cookie is extracted to fetch an access token.
- *
- * Token acquisition uses TOTP (Time-based One-Time Password) generated
- * from a community-maintained shared secret, following the approach used
- * by the Spotube Spotify plugin. The token is fetched entirely in the
- * background using HttpURLConnection — no web player, no rate limit issues.
+ * Spotify login using an embedded WebView plus an sp_dc cookie fallback.
+ * Loads Spotify's web login page, which captures the sp_dc cookie on redirect
+ * to open.spotify.com and exchanges it for a Web Player access token via TOTP.
  *
  * Reference: https://github.com/sonic-liberation/spotube-plugin-spotify
  */
@@ -20,10 +13,15 @@ package com.metrolist.music.ui.screens
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.net.Uri
 import android.net.http.SslError
+import android.os.Message
+import android.view.ViewGroup
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
@@ -33,25 +31,39 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import com.metrolist.music.utils.BrokenLogin
+import androidx.activity.compose.BackHandler
+import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -66,6 +78,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
+import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewFeature
 import com.metrolist.music.R
 import com.metrolist.music.constants.SpotifyAccessTokenKey
 import com.metrolist.music.constants.SpotifySpDcKey
@@ -74,17 +88,159 @@ import com.metrolist.music.constants.SpotifyTokenExpiryKey
 import com.metrolist.music.constants.SpotifyUserIdKey
 import com.metrolist.music.constants.SpotifyUsernameKey
 import com.metrolist.music.ui.component.IconButton
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
+import com.metrolist.music.utils.BrokenLogin
 import com.metrolist.music.utils.dataStore
 import com.metrolist.spotify.Spotify
 import com.metrolist.spotify.SpotifyAuth
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
 import java.util.concurrent.atomic.AtomicBoolean
+
+internal enum class WebAuthBlockReason {
+    GOOGLE_DISALLOWED,
+    SPOTIFY_ERROR,
+}
+
+private val CHROME_VERSION_REGEX = Regex("""Chrome/(\d+(?:\.\d+)*)""")
+private val WEBVIEW_VERSION_TOKEN_REGEX = Regex("""\s*Version/\d+(?:\.\d+)*""")
+private val MULTISPACE_REGEX = Regex("""\s{2,}""")
+
+private val SPOTIFY_COOKIE_ORIGINS = listOf(
+    "https://open.spotify.com",
+    "https://accounts.spotify.com",
+    "https://spotify.com",
+)
+
+private val KNOWN_SPOTIFY_COOKIE_NAMES = listOf(
+    "sp_dc",
+    "sp_key",
+    "sp_t",
+    "sp_landing",
+    "csrf_token",
+    "__Host-sp_csrf_sid",
+    "sp_new",
+    "sp_sso_csrf_token",
+)
+
+internal fun extractHost(url: String?): String? =
+    url
+        ?.trim()
+        ?.substringAfter("://", missingDelimiterValue = "")
+        ?.takeIf { it.isNotEmpty() }
+        ?.substringBefore("/")
+        ?.substringBefore("?")
+        ?.substringBefore("#")
+        ?.substringBefore(":")
+        ?.lowercase()
+        ?.takeIf { it.isNotEmpty() }
+
+/**
+ * Builds a consistent User-Agent from Chromium WebView's real default User-Agent so HTTP
+ * User-Agent matches Sec-CH-UA client hints, navigator.platform, and WebGL.
+ *
+ * Strips WebView tokens (`; wv`, `Version/4.0`) for normal pages (including accounts.spotify.com
+ * and reCAPTCHA) and switches to a matching-version desktop Chrome User-Agent only on facebook.com
+ * where m.facebook.com throws a JS error in Android WebView.
+ */
+internal fun buildSpotifyWebViewUserAgent(defaultUserAgent: String, targetUrl: String? = null): String {
+    val host = extractHost(targetUrl)
+    val chromeVersion = CHROME_VERSION_REGEX.find(defaultUserAgent)?.groupValues?.getOrNull(1) ?: "135.0.0.0"
+
+    if (host == "facebook.com" || host?.endsWith(".facebook.com") == true) {
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/$chromeVersion Safari/537.36"
+    }
+
+    return defaultUserAgent
+        .replace("; wv)", ")")
+        .replace("; wv;", ";")
+        .replace(WEBVIEW_VERSION_TOKEN_REGEX, "")
+        .replace(MULTISPACE_REGEX, " ")
+        .trim()
+}
+
+/**
+ * Parses either a raw `sp_dc` token value or a full `Cookie:` header / semicolon-delimited cookie
+ * string into `(spDc, spKey)`.
+ */
+internal fun parseSpotifyCookieInput(rawInput: String): Pair<String, String> {
+    val trimmed = rawInput.trim().trim('"', '\'')
+    if (trimmed.isEmpty()) return "" to ""
+
+    if ("=" !in trimmed && ";" !in trimmed) {
+        return trimmed.filterNot(Char::isWhitespace) to ""
+    }
+
+    val normalizedHeader = trimmed.removePrefix("Cookie:").removePrefix("cookie:").trim()
+    val parsed = normalizedHeader.split(";")
+        .mapNotNull { part ->
+            val kv = part.trim().split("=", limit = 2)
+            if (kv.size == 2 && kv[0].trim().isNotEmpty()) {
+                kv[0].trim() to kv[1].trim().trim('"', '\'')
+            } else {
+                null
+            }
+        }
+        .toMap()
+
+    val spDc = parsed["sp_dc"]?.filterNot(Char::isWhitespace).orEmpty()
+    val spKey = parsed["sp_key"]?.filterNot(Char::isWhitespace).orEmpty()
+    return spDc to spKey
+}
+
+internal fun detectWebViewAuthBlock(url: String?, pageText: String?): WebAuthBlockReason? {
+    val host = extractHost(url) ?: return null
+    val text = pageText?.lowercase() ?: return null
+
+    return when {
+        host == "accounts.google.com" && (
+            "couldn't sign you in" in text ||
+                "could not sign you in" in text ||
+                "browser or app may not be secure" in text ||
+                "disallowed_useragent" in text
+            ) -> WebAuthBlockReason.GOOGLE_DISALLOWED
+
+        host == "accounts.spotify.com" && (
+            "oops! something went wrong" in text ||
+                "please try again or check out our help area" in text
+            ) -> WebAuthBlockReason.SPOTIFY_ERROR
+
+        else -> null
+    }
+}
+
+/**
+ * Expires Spotify authentication cookies without wiping unrelated cookies (such as YouTube Music's
+ * WebView session) or racing with an immediate `loadUrl`.
+ */
+internal fun clearSpotifyCookies(cookieManager: CookieManager = CookieManager.getInstance()) {
+    val discoveredNames = linkedSetOf<String>().apply {
+        addAll(KNOWN_SPOTIFY_COOKIE_NAMES)
+        SPOTIFY_COOKIE_ORIGINS.forEach { origin ->
+            cookieManager.getCookie(origin)
+                ?.split(";")
+                ?.mapNotNull { entry -> entry.trim().substringBefore("=", "").trim().takeIf { it.isNotEmpty() } }
+                ?.let(::addAll)
+        }
+    }
+
+    SPOTIFY_COOKIE_ORIGINS.forEach { origin ->
+        discoveredNames.forEach { name ->
+            cookieManager.setCookie(origin, "$name=; Max-Age=0; Path=/")
+            if (origin == "https://spotify.com") {
+                cookieManager.setCookie(origin, "$name=; Domain=.spotify.com; Max-Age=0; Path=/")
+            }
+        }
+    }
+    cookieManager.flush()
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("SetJavaScriptEnabled")
@@ -97,7 +253,32 @@ fun SpotifyLoginScreen(navController: NavController) {
     var statusMessage by remember { mutableStateOf("") }
     var hasError by remember { mutableStateOf(false) }
     var retryCount by remember { mutableIntStateOf(0) }
+    var showCookieDialog by remember { mutableStateOf(false) }
+    var authBlockReason by remember { mutableStateOf<WebAuthBlockReason?>(null) }
+    var popupWebView by remember { mutableStateOf<WebView?>(null) }
+    var mainWebView by remember { mutableStateOf<WebView?>(null) }
     val tokenFetchStarted = remember { AtomicBoolean(false) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            popupWebView?.destroy()
+            popupWebView = null
+            mainWebView?.destroy()
+            mainWebView = null
+        }
+    }
+
+    fun triggerReloadReset() {
+        authBlockReason = null
+        hasError = false
+        isProcessing = false
+        statusMessage = ""
+        tokenFetchStarted.set(false)
+        popupWebView?.destroy()
+        popupWebView = null
+        clearSpotifyCookies()
+        retryCount++
+    }
 
     Column(modifier = Modifier.fillMaxSize()) {
         TopAppBar(
@@ -110,6 +291,17 @@ fun SpotifyLoginScreen(navController: NavController) {
                     Icon(painterResource(R.drawable.arrow_back), contentDescription = null)
                 }
             },
+            actions = {
+                TextButton(
+                    onClick = { showCookieDialog = true },
+                    enabled = !isProcessing || hasError,
+                ) {
+                    Text(
+                        text = stringResource(R.string.spotify_use_cookie),
+                        color = SpotifyColors.Green,
+                    )
+                }
+            },
         )
 
         if (isLoading || isProcessing) {
@@ -117,275 +309,97 @@ fun SpotifyLoginScreen(navController: NavController) {
         }
 
         Box(modifier = Modifier.fillMaxSize()) {
-            AndroidView(
-                modifier = Modifier.fillMaxSize(),
-                factory = { ctx ->
-                    val bl = BrokenLogin.nextId("login")
-                    val cookieManager = CookieManager.getInstance()
-                    cookieManager.setAcceptCookie(true)
-                    cookieManager.removeAllCookies(null)
-                    cookieManager.flush()
+            key(retryCount) {
+                AndroidView(
+                    modifier = Modifier.fillMaxSize(),
+                    factory = { ctx ->
+                        val bl = BrokenLogin.nextId("login")
+                        val cookieManager = CookieManager.getInstance()
+                        cookieManager.setAcceptCookie(true)
+                        clearSpotifyCookies(cookieManager)
 
-                    WebView(ctx).apply {
-                        cookieManager.setAcceptThirdPartyCookies(this, true)
+                        createConfiguredSpotifyWebView(
+                            ctx = ctx,
+                            bl = bl,
+                            initialUrl = SpotifyAuth.LOGIN_URL,
+                            cookieManager = cookieManager,
+                            isPopup = false,
+                            onLoadingChanged = { isLoading = it },
+                            onAuthBlockDetected = { reason ->
+                                if (authBlockReason != reason) {
+                                    BrokenLogin.w(bl, "auth.blocked", BrokenLogin.kv("reason" to reason.name))
+                                    authBlockReason = reason
+                                }
+                            },
+                            onOpenPopup = { createdPopup ->
+                                popupWebView?.destroy()
+                                popupWebView = createdPopup
+                            },
+                            onClosePopup = {
+                                popupWebView?.destroy()
+                                popupWebView = null
+                            },
+                            onOpenSpotifySuccess = { webView ->
+                                authBlockReason = null
+                                extractAndFetchToken(
+                                    view = webView,
+                                    context = context,
+                                    scope = scope,
+                                    navController = navController,
+                                    setProcessing = { isProcessing = it },
+                                    setStatus = { statusMessage = it },
+                                    setError = { hasError = it },
+                                    tokenFetchStarted = tokenFetchStarted,
+                                )
+                            },
+                            tokenFetchStarted = tokenFetchStarted,
+                        ).also {
+                            mainWebView = it
+                            it.loadUrl(SpotifyAuth.LOGIN_URL)
+                        }
+                    },
+                )
+            }
 
-                        settings.javaScriptEnabled = true
-                        settings.domStorageEnabled = true
-                        settings.databaseEnabled = true
-                        settings.loadWithOverviewMode = true
-                        settings.useWideViewPort = true
-                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
-                        settings.javaScriptCanOpenWindowsAutomatically = true
-                        settings.setSupportMultipleWindows(false)
-                        settings.userAgentString = USER_AGENT_DESKTOP
-
-
-                        /*
-                         * The WebView implementation is a separate, auto-updating system package.
-                         * "It worked days ago and now the page is black" is very often that package
-                         * updating underneath us, so its version is the first thing worth knowing —
-                         * and it is not recoverable from any other line in a logcat.
-                         */
-                        BrokenLogin.i(
-                            bl, "webview.create",
-                            BrokenLogin.kv(
-                                "webViewPackage" to BrokenLogin.trap(bl, "webview.package") {
-                                    WebView.getCurrentWebViewPackage()?.let { "${it.packageName}/${it.versionName}" }
-                                },
-                                "userAgent" to BrokenLogin.shortUrl(settings.userAgentString, 110),
-                                "javaScript" to settings.javaScriptEnabled,
-                                "domStorage" to settings.domStorageEnabled,
-                                "thirdPartyCookies" to cookieManager.acceptThirdPartyCookies(this),
-                                "acceptCookie" to cookieManager.acceptCookie(),
-                                "mixedContent" to settings.mixedContentMode,
-                                // Platform dark inversion. Applied on top of a page that is
-                                // already dark, this turns text dark-on-dark — a WebView that
-                                // reports everything painted while showing the user black.
-                                "algorithmicDarkening" to BrokenLogin.trap(bl, "webview.darkening") {
-                                    if (android.os.Build.VERSION.SDK_INT >= 33) {
-                                        settings.isAlgorithmicDarkeningAllowed
-                                    } else {
-                                        "n/a<33"
-                                    }
-                                },
-                                "uiNightMode" to BrokenLogin.trap(bl, "webview.nightMode") {
-                                    ctx.resources.configuration.uiMode and
-                                        android.content.res.Configuration.UI_MODE_NIGHT_MASK
-                                },
-                                "loginUrl" to BrokenLogin.shortUrl(SpotifyAuth.LOGIN_URL),
-                            ),
+            popupWebView?.let { activePopup ->
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background),
+                ) {
+                    key(activePopup) {
+                        AndroidView(
+                            modifier = Modifier.fillMaxSize(),
+                            factory = { activePopup },
                         )
-
-                        /*
-                         * Surfaces what the page itself reports. Without a WebChromeClient a page
-                         * that fails entirely in JavaScript looks identical to one that rendered
-                         * fine — which is exactly the black-screen case being chased here.
-                         */
-                        webChromeClient = object : WebChromeClient() {
-                            override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
-                                if (message != null) {
-                                    val op = when (message.messageLevel()) {
-                                        ConsoleMessage.MessageLevel.ERROR -> "console.error"
-                                        ConsoleMessage.MessageLevel.WARNING -> "console.warn"
-                                        else -> "console"
-                                    }
-                                    val details = BrokenLogin.kv(
-                                        "level" to message.messageLevel(),
-                                        "line" to message.lineNumber(),
-                                        "source" to BrokenLogin.shortUrl(message.sourceId(), 90),
-                                        "msg" to message.message(),
-                                    )
-                                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
-                                        BrokenLogin.e(bl, op, details)
-                                    } else {
-                                        BrokenLogin.d(bl, op, details)
-                                    }
-                                }
-                                return true
-                            }
-
-                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                                // A page that stalls partway shows up here as a progress that
-                                // never reaches 100 despite onPageFinished having fired.
-                                if (newProgress % 25 == 0) {
-                                    BrokenLogin.d(bl, "progress", BrokenLogin.kv("percent" to newProgress))
-                                }
-                            }
-
-                            override fun onReceivedTitle(view: WebView?, title: String?) {
-                                // An empty or error title on a "finished" page is a strong signal
-                                // the document is not the login form.
-                                BrokenLogin.i(bl, "title", BrokenLogin.kv("title" to title))
-                            }
-                        }
-
-                        webViewClient = object : WebViewClient() {
-                            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
-                                isLoading = true
-                                Timber.d("SpotifyLogin: page started: $url")
-                                BrokenLogin.i(bl, "page.started", BrokenLogin.kv("url" to BrokenLogin.shortUrl(url)))
-                            }
-
-                            override fun onReceivedError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                error: WebResourceError?,
-                            ) {
-                                // Not overridden before, so every network-level failure — including
-                                // one on the main frame, which paints a blank view — was silent.
-                                val isMainFrame = request?.isForMainFrame == true
-                                val details = BrokenLogin.kv(
-                                    "mainFrame" to isMainFrame,
-                                    "code" to BrokenLogin.trap(bl, "error.code") { error?.errorCode },
-                                    "desc" to BrokenLogin.trap(bl, "error.desc") { error?.description?.toString() },
-                                    "method" to request?.method,
-                                    "url" to BrokenLogin.shortUrl(request?.url?.toString()),
-                                )
-                                if (isMainFrame) BrokenLogin.e(bl, "page.error", details)
-                                else BrokenLogin.w(bl, "resource.error", details)
-                            }
-
-                            override fun onReceivedHttpError(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                                errorResponse: WebResourceResponse?,
-                            ) {
-                                val isMainFrame = request?.isForMainFrame == true
-                                val details = BrokenLogin.kv(
-                                    "mainFrame" to isMainFrame,
-                                    "status" to errorResponse?.statusCode,
-                                    "reason" to errorResponse?.reasonPhrase,
-                                    "mime" to errorResponse?.mimeType,
-                                    "url" to BrokenLogin.shortUrl(request?.url?.toString()),
-                                )
-                                if (isMainFrame) BrokenLogin.e(bl, "page.httpError", details)
-                                else BrokenLogin.w(bl, "resource.httpError", details)
-                            }
-
-                            override fun onReceivedSslError(
-                                view: WebView?,
-                                handler: SslErrorHandler?,
-                                error: SslError?,
-                            ) {
-                                BrokenLogin.e(
-                                    bl, "page.sslError",
-                                    BrokenLogin.kv(
-                                        "primaryError" to error?.primaryError,
-                                        "url" to BrokenLogin.shortUrl(error?.url),
-                                    ),
-                                )
-                                // Preserve the default (cancel): never weaken TLS to get a login through.
-                                super.onReceivedSslError(view, handler, error)
-                            }
-
-                            override fun onRenderProcessGone(
-                                view: WebView?,
-                                detail: RenderProcessGoneDetail?,
-                            ): Boolean {
-                                /*
-                                 * The prime suspect for a black WebView. When the renderer dies the
-                                 * view keeps its surface and simply paints nothing; returning false
-                                 * (the default) also kills the hosting app process. Log it and
-                                 * return true so the app survives and the trace makes it to logcat.
-                                 */
-                                BrokenLogin.e(
-                                    bl, "renderer.gone",
-                                    BrokenLogin.kv(
-                                        "didCrash" to detail?.didCrash(),
-                                        "rendererPriorityAtExit" to detail?.rendererPriorityAtExit(),
-                                    ),
-                                )
-                                BrokenLogin.trap(bl, "renderer.destroy") { view?.destroy() }
-                                return true
-                            }
-
-                            override fun onPageFinished(view: WebView?, url: String?) {
-                                isLoading = false
-                                Timber.d("SpotifyLogin: page finished: $url")
-                                BrokenLogin.i(
-                                    bl, "page.finished",
-                                    BrokenLogin.kv(
-                                        "url" to BrokenLogin.shortUrl(url),
-                                        "progress" to BrokenLogin.trap(bl, "page.progress") { view?.progress },
-                                        "contentHeight" to BrokenLogin.trap(bl, "page.height") { view?.contentHeight },
-                                        "title" to BrokenLogin.trap(bl, "page.title") { view?.title },
-                                    ) + " " + BrokenLogin.describeCookies(
-                                        BrokenLogin.trap(bl, "page.cookies") {
-                                            CookieManager.getInstance().getCookie("https://open.spotify.com")
-                                        },
-                                    ),
-                                )
-                                // Runs on every page: the collapsed layout is re-created by each
-                                // navigation within the login flow, not just the first load.
-                                applyLoginLayoutFix(bl, view)
-                                probeDom(bl, view)
-
-                                if (url?.startsWith("https://open.spotify.com") == true &&
-                                    tokenFetchStarted.compareAndSet(false, true)
-                                ) {
-                                    Timber.d("SpotifyLogin: extracting token from onPageFinished")
-                                    extractAndFetchToken(
-                                        view = view,
-                                        context = context,
-                                        scope = scope,
-                                        navController = navController,
-                                        setProcessing = { isProcessing = it },
-                                        setStatus = { statusMessage = it },
-                                        setError = { hasError = it },
-                                        tokenFetchStarted = tokenFetchStarted,
-                                    )
-                                }
-                            }
-
-                            override fun shouldOverrideUrlLoading(
-                                view: WebView?,
-                                request: WebResourceRequest?,
-                            ): Boolean {
-                                val requestUrl = request?.url?.toString() ?: return false
-                                Timber.d("SpotifyLogin: navigating to: $requestUrl")
-                                BrokenLogin.i(
-                                    bl, "navigate",
-                                    BrokenLogin.kv(
-                                        "url" to BrokenLogin.shortUrl(requestUrl),
-                                        "mainFrame" to request.isForMainFrame,
-                                        "redirect" to request.isRedirect,
-                                    ),
-                                )
-
-                                if (requestUrl.startsWith("https://open.spotify.com")) {
-                                    val spDc = extractSpDcCookie()
-                                    BrokenLogin.i(
-                                        bl, "redirect.toOpenSpotify",
-                                        BrokenLogin.kv("spDc" to BrokenLogin.redact(spDc)),
-                                    )
-                                    if (spDc != null && tokenFetchStarted.compareAndSet(false, true)) {
-                                        Timber.d("SpotifyLogin: sp_dc available at redirect, processing immediately")
-                                        extractAndFetchToken(
-                                            view = view,
-                                            context = context,
-                                            scope = scope,
-                                            navController = navController,
-                                            setProcessing = { isProcessing = it },
-                                            setStatus = { statusMessage = it },
-                                            setError = { hasError = it },
-                                            tokenFetchStarted = tokenFetchStarted,
-                                        )
-                                        return true
-                                    }
-                                    // sp_dc not ready yet — let the page load so
-                                    // onPageFinished can pick up the cookie later
-                                    Timber.d("SpotifyLogin: sp_dc not ready at redirect, deferring to onPageFinished")
-                                    return false
-                                }
-
-                                return false
-                            }
-                        }
-
-                        loadUrl(SpotifyAuth.LOGIN_URL)
                     }
-                },
-            )
+                    OutlinedButton(
+                        onClick = {
+                            popupWebView?.destroy()
+                            popupWebView = null
+                        },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(12.dp),
+                    ) {
+                        Text(stringResource(android.R.string.cancel))
+                    }
+                }
+            }
+
+            authBlockReason?.let { reason ->
+                if (!isProcessing) {
+                    AuthBlockedBanner(
+                        reason = reason,
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(12.dp),
+                        onUseCookie = { showCookieDialog = true },
+                        onReload = ::triggerReloadReset,
+                        onDismiss = { authBlockReason = null },
+                    )
+                }
+            }
 
             if (isProcessing) {
                 Box(
@@ -412,17 +426,23 @@ fun SpotifyLoginScreen(navController: NavController) {
                         )
                         if (hasError) {
                             Spacer(modifier = Modifier.height(16.dp))
-                            TextButton(
-                                onClick = {
-                                    hasError = false
-                                    isProcessing = false
-                                    statusMessage = ""
-                                    tokenFetchStarted.set(false)
-                                    retryCount++
-                                },
-                                modifier = Modifier.padding(horizontal = 16.dp),
-                            ) {
-                                Text(stringResource(R.string.retry))
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                TextButton(onClick = { triggerReloadReset() }) {
+                                    Text(stringResource(R.string.retry))
+                                }
+                                TextButton(
+                                    onClick = {
+                                        hasError = false
+                                        isProcessing = false
+                                        tokenFetchStarted.set(false)
+                                        showCookieDialog = true
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.spotify_use_cookie),
+                                        color = SpotifyColors.Green,
+                                    )
+                                }
                             }
                         }
                     }
@@ -430,31 +450,540 @@ fun SpotifyLoginScreen(navController: NavController) {
             }
         }
     }
+
+    BackHandler(enabled = popupWebView != null || (!isProcessing && mainWebView?.canGoBack() == true)) {
+        val activePopup = popupWebView
+        if (activePopup != null) {
+            if (activePopup.canGoBack()) {
+                activePopup.goBack()
+            } else {
+                activePopup.destroy()
+                popupWebView = null
+            }
+        } else if (mainWebView?.canGoBack() == true) {
+            authBlockReason = null
+            mainWebView?.goBack()
+        }
+    }
+
+    if (showCookieDialog) {
+        SpotifyCookieLoginDialog(
+            context = context,
+            onDismiss = { showCookieDialog = false },
+            onSubmit = { rawCookie ->
+                val (spDc, spKey) = parseSpotifyCookieInput(rawCookie)
+                if (spDc.isBlank()) {
+                    return@SpotifyCookieLoginDialog false
+                }
+                showCookieDialog = false
+                authBlockReason = null
+                if (tokenFetchStarted.compareAndSet(false, true)) {
+                    completeSpotifyLoginWithCookies(
+                        spDc = spDc,
+                        spKey = spKey,
+                        bl = BrokenLogin.nextId("cookie"),
+                        context = context,
+                        scope = scope,
+                        navController = navController,
+                        stopWebView = {
+                            popupWebView?.destroy()
+                            popupWebView = null
+                            mainWebView?.stopLoading()
+                            mainWebView?.loadUrl("about:blank")
+                        },
+                        setProcessing = { isProcessing = it },
+                        setStatus = { statusMessage = it },
+                        setError = { hasError = it },
+                        tokenFetchStarted = tokenFetchStarted,
+                    )
+                }
+                true
+            },
+        )
+    }
+}
+
+@Composable
+private fun AuthBlockedBanner(
+    reason: WebAuthBlockReason,
+    modifier: Modifier = Modifier,
+    onUseCookie: () -> Unit,
+    onReload: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    Card(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = SpotifyColors.SurfaceElevated),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = when (reason) {
+                    WebAuthBlockReason.GOOGLE_DISALLOWED ->
+                        stringResource(R.string.spotify_google_webview_blocked)
+                    WebAuthBlockReason.SPOTIFY_ERROR ->
+                        stringResource(R.string.spotify_webview_error_banner)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = SpotifyColors.TextPrimary,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.End,
+            ) {
+                TextButton(onClick = onDismiss) {
+                    Text(stringResource(android.R.string.cancel), color = SpotifyColors.TextSecondary)
+                }
+                if (reason == WebAuthBlockReason.SPOTIFY_ERROR) {
+                    TextButton(onClick = onReload) {
+                        Text(stringResource(R.string.spotify_reload), color = SpotifyColors.TextPrimary)
+                    }
+                }
+                Spacer(modifier = Modifier.width(8.dp))
+                Button(
+                    onClick = onUseCookie,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SpotifyColors.Green,
+                        contentColor = SpotifyColors.Background,
+                    ),
+                ) {
+                    Text(stringResource(R.string.spotify_use_cookie))
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SpotifyCookieLoginDialog(
+    context: Context,
+    onDismiss: () -> Unit,
+    onSubmit: (String) -> Boolean,
+) {
+    var cookieInput by remember { mutableStateOf("") }
+    var showInvalidError by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = SpotifyColors.SurfaceElevated,
+        titleContentColor = SpotifyColors.TextPrimary,
+        textContentColor = SpotifyColors.TextSecondary,
+        title = { Text(stringResource(R.string.spotify_cookie_login_title)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = stringResource(R.string.spotify_cookie_login_description),
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                OutlinedButton(
+                    onClick = { openUrlInExternalBrowser(context, SpotifyAuth.LOGIN_URL) },
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(stringResource(R.string.spotify_cookie_open_browser))
+                }
+                OutlinedTextField(
+                    value = cookieInput,
+                    onValueChange = {
+                        cookieInput = it
+                        showInvalidError = false
+                    },
+                    label = { Text(stringResource(R.string.spotify_cookie_input_label)) },
+                    placeholder = { Text(stringResource(R.string.spotify_cookie_input_hint)) },
+                    isError = showInvalidError,
+                    supportingText = if (showInvalidError) {
+                        { Text(stringResource(R.string.spotify_cookie_invalid)) }
+                    } else {
+                        null
+                    },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(android.R.string.cancel))
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (!onSubmit(cookieInput)) {
+                        showInvalidError = true
+                    }
+                },
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = SpotifyColors.Green,
+                    contentColor = SpotifyColors.Background,
+                ),
+            ) {
+                Text(stringResource(R.string.spotify_cookie_connect))
+            }
+        },
+    )
+}
+
+private fun openUrlInExternalBrowser(context: Context, url: String) {
+    val uri = Uri.parse(url)
+    runCatching {
+        CustomTabsIntent.Builder().build().launchUrl(context, uri)
+    }.onFailure {
+        runCatching {
+            context.startActivity(Intent(Intent.ACTION_VIEW, uri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.onFailure { e ->
+            Timber.w(e, "SpotifyLogin: failed to open external browser")
+        }
+    }
+}
+
+private class AuthErrorBridge(
+    private val currentUrlProvider: () -> String?,
+    private val onBlockDetected: (WebAuthBlockReason) -> Unit,
+) {
+    @JavascriptInterface
+    fun onAuthTextSample(sample: String?) {
+        val reason = detectWebViewAuthBlock(currentUrlProvider(), sample) ?: return
+        onBlockDetected(reason)
+    }
+}
+
+@SuppressLint("SetJavaScriptEnabled")
+private fun createConfiguredSpotifyWebView(
+    ctx: Context,
+    bl: String,
+    initialUrl: String?,
+    cookieManager: CookieManager,
+    isPopup: Boolean,
+    onLoadingChanged: (Boolean) -> Unit,
+    onAuthBlockDetected: (WebAuthBlockReason) -> Unit,
+    onOpenPopup: (WebView) -> Unit,
+    onClosePopup: () -> Unit,
+    onOpenSpotifySuccess: (WebView) -> Unit,
+    tokenFetchStarted: AtomicBoolean,
+): WebView {
+    val defaultUserAgent = WebSettings.getDefaultUserAgent(ctx)
+    return WebView(ctx).apply {
+        layoutParams = ViewGroup.LayoutParams(
+            ViewGroup.LayoutParams.MATCH_PARENT,
+            ViewGroup.LayoutParams.MATCH_PARENT,
+        )
+        cookieManager.setAcceptThirdPartyCookies(this, true)
+
+        settings.javaScriptEnabled = true
+        settings.domStorageEnabled = true
+        settings.databaseEnabled = true
+        settings.loadWithOverviewMode = true
+        settings.useWideViewPort = true
+        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+        settings.javaScriptCanOpenWindowsAutomatically = true
+        settings.setSupportMultipleWindows(true)
+        settings.userAgentString = buildSpotifyWebViewUserAgent(defaultUserAgent, initialUrl)
+
+        @Suppress("DEPRECATION")
+        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        }
+
+        val webViewRef = this
+        addJavascriptInterface(
+            AuthErrorBridge(
+                currentUrlProvider = { webViewRef.url },
+                onBlockDetected = { reason -> webViewRef.post { onAuthBlockDetected(reason) } },
+            ),
+            "MelodyAuthBridge",
+        )
+
+        if (!isPopup) {
+            BrokenLogin.i(
+                bl,
+                "webview.create",
+                BrokenLogin.kv(
+                    "webViewPackage" to BrokenLogin.trap(bl, "webview.package") {
+                        WebView.getCurrentWebViewPackage()?.let { "${it.packageName}/${it.versionName}" }
+                    },
+                    "userAgent" to BrokenLogin.shortUrl(settings.userAgentString, 110),
+                    "javaScript" to settings.javaScriptEnabled,
+                    "domStorage" to settings.domStorageEnabled,
+                    "thirdPartyCookies" to cookieManager.acceptThirdPartyCookies(this),
+                    "acceptCookie" to cookieManager.acceptCookie(),
+                    "mixedContent" to settings.mixedContentMode,
+                    "algorithmicDarkening" to BrokenLogin.trap(bl, "webview.darkening") {
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            settings.isAlgorithmicDarkeningAllowed
+                        } else {
+                            "n/a<33"
+                        }
+                    },
+                    "uiNightMode" to BrokenLogin.trap(bl, "webview.nightMode") {
+                        ctx.resources.configuration.uiMode and
+                            android.content.res.Configuration.UI_MODE_NIGHT_MASK
+                    },
+                    "loginUrl" to BrokenLogin.shortUrl(SpotifyAuth.LOGIN_URL),
+                ),
+            )
+        }
+
+        webChromeClient = object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView?,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message?,
+            ): Boolean {
+                val transport = resultMsg?.obj as? WebView.WebViewTransport ?: return false
+                val popup = createConfiguredSpotifyWebView(
+                    ctx = ctx,
+                    bl = "$bl-popup",
+                    initialUrl = view?.url,
+                    cookieManager = cookieManager,
+                    isPopup = true,
+                    onLoadingChanged = onLoadingChanged,
+                    onAuthBlockDetected = onAuthBlockDetected,
+                    onOpenPopup = onOpenPopup,
+                    onClosePopup = onClosePopup,
+                    onOpenSpotifySuccess = { popupView ->
+                        onClosePopup()
+                        onOpenSpotifySuccess(popupView)
+                    },
+                    tokenFetchStarted = tokenFetchStarted,
+                )
+                onOpenPopup(popup)
+                transport.webView = popup
+                resultMsg.sendToTarget()
+                return true
+            }
+
+            override fun onCloseWindow(window: WebView?) {
+                if (isPopup) {
+                    onClosePopup()
+                }
+            }
+
+            override fun onConsoleMessage(message: ConsoleMessage?): Boolean {
+                if (message != null) {
+                    val op = when (message.messageLevel()) {
+                        ConsoleMessage.MessageLevel.ERROR -> "console.error"
+                        ConsoleMessage.MessageLevel.WARNING -> "console.warn"
+                        else -> "console"
+                    }
+                    val details = BrokenLogin.kv(
+                        "level" to message.messageLevel(),
+                        "line" to message.lineNumber(),
+                        "source" to BrokenLogin.shortUrl(message.sourceId(), 90),
+                        "msg" to message.message(),
+                    )
+                    if (message.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                        BrokenLogin.e(bl, op, details)
+                    } else {
+                        BrokenLogin.d(bl, op, details)
+                    }
+                }
+                return true
+            }
+
+            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                if (newProgress % 25 == 0) {
+                    BrokenLogin.d(bl, "progress", BrokenLogin.kv("percent" to newProgress))
+                }
+            }
+
+            override fun onReceivedTitle(view: WebView?, title: String?) {
+                BrokenLogin.i(bl, "title", BrokenLogin.kv("title" to title))
+            }
+        }
+
+        webViewClient = object : WebViewClient() {
+            override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                onLoadingChanged(true)
+                Timber.d("SpotifyLogin: page started: $url")
+                BrokenLogin.i(bl, "page.started", BrokenLogin.kv("url" to BrokenLogin.shortUrl(url)))
+            }
+
+            override fun onReceivedError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                error: WebResourceError?,
+            ) {
+                val isMainFrame = request?.isForMainFrame == true
+                val details = BrokenLogin.kv(
+                    "mainFrame" to isMainFrame,
+                    "code" to BrokenLogin.trap(bl, "error.code") { error?.errorCode },
+                    "desc" to BrokenLogin.trap(bl, "error.desc") { error?.description?.toString() },
+                    "method" to request?.method,
+                    "url" to BrokenLogin.shortUrl(request?.url?.toString()),
+                )
+                if (isMainFrame) BrokenLogin.e(bl, "page.error", details)
+                else BrokenLogin.w(bl, "resource.error", details)
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView?,
+                request: WebResourceRequest?,
+                errorResponse: WebResourceResponse?,
+            ) {
+                val isMainFrame = request?.isForMainFrame == true
+                val details = BrokenLogin.kv(
+                    "mainFrame" to isMainFrame,
+                    "status" to errorResponse?.statusCode,
+                    "reason" to errorResponse?.reasonPhrase,
+                    "mime" to errorResponse?.mimeType,
+                    "url" to BrokenLogin.shortUrl(request?.url?.toString()),
+                )
+                if (isMainFrame) BrokenLogin.e(bl, "page.httpError", details)
+                else BrokenLogin.w(bl, "resource.httpError", details)
+            }
+
+            override fun onReceivedSslError(
+                view: WebView?,
+                handler: SslErrorHandler?,
+                error: SslError?,
+            ) {
+                BrokenLogin.e(
+                    bl,
+                    "page.sslError",
+                    BrokenLogin.kv(
+                        "primaryError" to error?.primaryError,
+                        "url" to BrokenLogin.shortUrl(error?.url),
+                    ),
+                )
+                super.onReceivedSslError(view, handler, error)
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView?,
+                detail: RenderProcessGoneDetail?,
+            ): Boolean {
+                BrokenLogin.e(
+                    bl,
+                    "renderer.gone",
+                    BrokenLogin.kv(
+                        "didCrash" to detail?.didCrash(),
+                        "rendererPriorityAtExit" to detail?.rendererPriorityAtExit(),
+                    ),
+                )
+                BrokenLogin.trap(bl, "renderer.destroy") { view?.destroy() }
+                return true
+            }
+
+            override fun onPageFinished(view: WebView?, url: String?) {
+                onLoadingChanged(false)
+                Timber.d("SpotifyLogin: page finished: $url")
+                BrokenLogin.i(
+                    bl,
+                    "page.finished",
+                    BrokenLogin.kv(
+                        "url" to BrokenLogin.shortUrl(url),
+                        "progress" to BrokenLogin.trap(bl, "page.progress") { view?.progress },
+                        "contentHeight" to BrokenLogin.trap(bl, "page.height") { view?.contentHeight },
+                        "title" to BrokenLogin.trap(bl, "page.title") { view?.title },
+                    ) + " " + BrokenLogin.describeCookies(
+                        BrokenLogin.trap(bl, "page.cookies") {
+                            CookieManager.getInstance().getCookie("https://open.spotify.com")
+                        },
+                    ),
+                )
+
+                val host = extractHost(url)
+                if (host == "accounts.spotify.com") {
+                    applyLoginLayoutFix(bl, view)
+                    probeDom(bl, view)
+                }
+                if (host == "accounts.spotify.com" || host == "accounts.google.com") {
+                    watchAuthErrors(view)
+                }
+
+                if (url?.startsWith("https://open.spotify.com") == true &&
+                    tokenFetchStarted.compareAndSet(false, true)
+                ) {
+                    Timber.d("SpotifyLogin: extracting token from onPageFinished")
+                    view?.let(onOpenSpotifySuccess)
+                }
+            }
+
+            override fun shouldOverrideUrlLoading(
+                view: WebView?,
+                request: WebResourceRequest?,
+            ): Boolean {
+                val requestUrl = request?.url?.toString() ?: return false
+                Timber.d("SpotifyLogin: navigating to: $requestUrl")
+                BrokenLogin.i(
+                    bl,
+                    "navigate",
+                    BrokenLogin.kv(
+                        "url" to BrokenLogin.shortUrl(requestUrl),
+                        "mainFrame" to request.isForMainFrame,
+                        "redirect" to request.isRedirect,
+                    ),
+                )
+
+                if (view != null && request.isForMainFrame) {
+                    val targetUa = buildSpotifyWebViewUserAgent(defaultUserAgent, requestUrl)
+                    if (view.settings.userAgentString != targetUa) {
+                        view.settings.userAgentString = targetUa
+                    }
+                }
+
+                if (requestUrl.startsWith("https://open.spotify.com")) {
+                    val spDc = extractSpDcCookie()
+                    BrokenLogin.i(
+                        bl,
+                        "redirect.toOpenSpotify",
+                        BrokenLogin.kv("spDc" to BrokenLogin.redact(spDc)),
+                    )
+                    if (spDc != null && tokenFetchStarted.compareAndSet(false, true)) {
+                        Timber.d("SpotifyLogin: sp_dc available at redirect, processing immediately")
+                        view?.let(onOpenSpotifySuccess)
+                        return true
+                    }
+                    Timber.d("SpotifyLogin: sp_dc not ready at redirect, deferring to onPageFinished")
+                    return false
+                }
+
+                return false
+            }
+        }
+    }
+}
+
+private fun watchAuthErrors(view: WebView?) {
+    if (view == null) return
+    val js = """
+        (function () {
+          try {
+            var notify = function () {
+              if (!window.MelodyAuthBridge || !document.body) return;
+              var text = (document.body.innerText || '').slice(0, 1200);
+              window.MelodyAuthBridge.onAuthTextSample(text);
+            };
+            notify();
+            if (!window.__melodyAuthWatcher && document.body && window.MutationObserver) {
+              var timer = null;
+              window.__melodyAuthWatcher = new MutationObserver(function () {
+                if (timer) clearTimeout(timer);
+                timer = setTimeout(notify, 250);
+              });
+              window.__melodyAuthWatcher.observe(document.body, {
+                childList: true,
+                subtree: true,
+                characterData: true
+              });
+            }
+          } catch (e) {}
+        })();
+    """.trimIndent()
+    view.evaluateJavascript(js, null)
 }
 
 /**
- * Asks the loaded document what it actually contains.
- *
- * `onPageFinished` with `progress=100` and a non-zero `contentHeight` only proves a document
- * exists — not that the login form is in it. Spotify's login is a JavaScript app on a dark
- * background, so a shell that mounted without its form is indistinguishable from a correctly
- * rendered page from the outside, and looks like a black screen to the user. This reports whether
- * the inputs are actually there, which is the difference between "Spotify refused us" and
- * "the page is fine but something failed to mount".
- *
- * Reads structure only — element counts, sizes, readyState. No field values are touched.
+ * Asks the loaded document what it actually contains (debug builds only via [BrokenLogin]).
  */
 private fun probeDom(bl: String, view: WebView?) {
     if (!BrokenLogin.ENABLED || view == null) return
 
-    /*
-     * The page is measured in CSS pixels by Chromium; this is the Android View that has to put
-     * those pixels on screen. Chromium can report a perfectly laid-out, high-contrast document
-     * while the View itself is zero-sized, transparent, detached or not shown — in which case
-     * nothing about the page matters.
-     */
     BrokenLogin.i(
-        bl, "viewState",
+        bl,
+        "viewState",
         BrokenLogin.kv(
             "width" to view.width,
             "height" to view.height,
@@ -480,14 +1009,10 @@ private fun probeDom(bl: String, view: WebView?) {
               var r = el.getBoundingClientRect();
               if (r.width > 0 && r.height > 0) {
                 vis++;
-                // Size alone is not visibility: an element can be laid out and still be
-                // invisible. This is what separates "rendered" from "merely present".
                 var cs = getComputedStyle(el);
                 if (cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0.01) painted++;
               }
             }
-            // What is actually on top at the centre of the viewport. If this is the body or an
-            // overlay rather than the form, something is covering the page.
             var mid = document.elementFromPoint(window.innerWidth / 2, window.innerHeight / 2);
             var midDesc = mid ? (mid.tagName + (mid.id ? '#' + mid.id : '') +
                 (mid.className && typeof mid.className === 'string'
@@ -501,59 +1026,9 @@ private fun probeDom(bl: String, view: WebView?) {
                 Math.round(ir.width) + 'x' + Math.round(ir.height) +
                 ' vis=' + ics.visibility + ' op=' + ics.opacity + ' disp=' + ics.display;
             }
-            /*
-             * Contrast, not presence. Everything above says the page is painted, yet the user
-             * sees black — which is exactly what an already-dark page looks like after a second,
-             * platform-level dark inversion is applied on top of it: dark text on dark background.
-             * If these colours collapse onto each other, that is the bug; if they are contrasting,
-             * the page really is fine and the failure is in compositing to the screen.
-             */
-            function col(el, prop) {
-              return el ? getComputedStyle(el)[prop] : '-';
-            }
-            /*
-             * Walk from the login field up to the root. The page background composites but the
-             * content does not, and body.scrollHeight is 0 — the signature of an ancestor that is
-             * zero-height (or otherwise collapsed) and clipping everything inside it. Clipping is
-             * invisible to every check above: it changes neither getBoundingClientRect nor
-             * visibility/opacity, so an element can report "painted" while being cropped away.
-             * The first ancestor with height 0 and a non-visible overflow is the culprit.
-             */
-            var chain = [];
-            var node = inp;
-            for (var depth = 0; node && depth < 10; depth++) {
-              var ncs = getComputedStyle(node);
-              chain.push({
-                t: node.tagName +
-                   (node.className && typeof node.className === 'string'
-                     ? '.' + node.className.trim().split(/\s+/).slice(0, 1).join('') : ''),
-                h: ncs.height,
-                ch: node.clientHeight,
-                oh: node.offsetHeight,
-                ov: ncs.overflow,
-                pos: ncs.position,
-                disp: ncs.display,
-                tr: ncs.transform === 'none' ? '-' : 'set',
-                cont: ncs.contain
-              });
-              node = node.parentElement;
-            }
-            var btn = document.querySelector('button');
-            var colours = {
-              htmlBg: col(document.documentElement, 'backgroundColor'),
-              bodyColor: col(b, 'color'),
-              inputColor: col(inp, 'color'),
-              inputBg: col(inp, 'backgroundColor'),
-              buttonColor: col(btn, 'color'),
-              buttonBg: col(btn, 'backgroundColor'),
-              colorScheme: col(document.documentElement, 'colorScheme'),
-              prefersDark: window.matchMedia &&
-                window.matchMedia('(prefers-color-scheme: dark)').matches
-            };
             return JSON.stringify({
               readyState: document.readyState,
               bodyChildren: b ? b.children.length : -1,
-              htmlLen: b ? b.innerHTML.length : -1,
               textLen: b ? (b.innerText || '').trim().length : -1,
               elements: all.length,
               visibleElements: vis,
@@ -561,20 +1036,10 @@ private fun probeDom(bl: String, view: WebView?) {
               centreElement: midDesc,
               firstInput: inpDesc,
               inputs: document.querySelectorAll('input').length,
-              passwordInputs: document.querySelectorAll('input[type=password]').length,
               buttons: document.querySelectorAll('button').length,
-              iframes: document.querySelectorAll('iframe').length,
-              forms: document.querySelectorAll('form').length,
               innerW: window.innerWidth,
               innerH: window.innerHeight,
-              bodyH: b ? b.scrollHeight : -1,
-              bg: b ? getComputedStyle(b).backgroundColor : '-',
-              htmlH: document.documentElement.clientHeight,
-              htmlScrollH: document.documentElement.scrollHeight,
-              bodyOverflow: b ? getComputedStyle(b).overflow : '-',
-              htmlOverflow: getComputedStyle(document.documentElement).overflow,
-              colours: colours,
-              ancestors: chain
+              bodyH: b ? b.scrollHeight : -1
             });
           } catch (e) {
             return JSON.stringify({ probeError: String(e) });
@@ -586,41 +1051,11 @@ private fun probeDom(bl: String, view: WebView?) {
             BrokenLogin.i(bl, "dom", result?.trim('"')?.replace("\\\"", "\"") ?: "null")
         }
     }
-
-    /*
-     * The WebView is created and told to load inside AndroidView's factory — before Compose has
-     * measured it. If the page lays out while the view still has zero height, JavaScript that
-     * computes sizes once (Spotify's <main> is position:absolute and ends up 48px tall around
-     * 729px of content) keeps those numbers forever, even though the viewport is 375x703 by the
-     * time anything is measured.
-     *
-     * Telling the page the viewport changed is the cheapest way to find out. If <main> grows on a
-     * resize, the bug is the load racing the layout and the fix is to load after measurement — not
-     * to patch anyone's CSS. If it stays 48px, the collapse is intrinsic to the page and an
-     * injected override is the only route left.
-     */
 }
 
 /**
- * Undoes the collapsed height chain on Spotify's login page.
- *
- * Measured on the live page: `<main>` is `position: absolute`, `overflow: auto` and **48 px tall**
- * around a 729 px `<section>`, with `div`, `body` and `html` above it all computing to `0px`. The
- * form is fully laid out, opaque, white-on-dark and simply cropped away, which is why every
- * presence check reported it as painted while the screen stayed black.
- *
- * Ruled out by measurement before resorting to this: page load failures, HTTP/SSL errors, a dead
- * renderer, reCAPTCHA blocking the form, View size/alpha/attachment, dark inversion, contrast,
- * WebView compositing, the desktop User-Agent, and a load-versus-measure race (a synthetic
- * `resize` leaves `main` at 48 px).
- *
- * This is a workaround on someone else's stylesheet, so it is written to age as well as such a
- * thing can:
- *  - selectors are element names, never the generated class names (`sc-hLBbgQ` is a build hash and
- *    changes on every Spotify deploy)
- *  - it only relaxes heights and overflow; nothing is repositioned, hidden or restyled
- *  - if Spotify fixes the page, `height: auto` and `overflow: visible` are what the page would
- *    compute anyway, so the override becomes a no-op rather than a new bug
+ * Undoes the collapsed `<main>` height chain on accounts.spotify.com only when `<main>` actually
+ * collapsed below 100px, avoiding touching non-collapsed containers or reCAPTCHA overlays.
  */
 private fun applyLoginLayoutFix(bl: String, view: WebView?) {
     if (view == null) return
@@ -628,13 +1063,11 @@ private fun applyLoginLayoutFix(bl: String, view: WebView?) {
         (function () {
           try {
             var m = document.querySelector('main');
-            var before = m ? getComputedStyle(m).height : '-';
-            var box = '-';
-            if (m) {
-              var s = getComputedStyle(m);
-              box = 'pos=' + s.position + ' top=' + s.top + ' bottom=' + s.bottom +
-                    ' minH=' + s.minHeight + ' maxH=' + s.maxHeight + ' flex=' + s.flex +
-                    ' basis=' + s.flexBasis + ' align=' + s.alignSelf + ' box=' + s.boxSizing;
+            if (!m) return JSON.stringify({ skipped: 'no-main' });
+            var rect = m.getBoundingClientRect();
+            var before = getComputedStyle(m).height;
+            if (rect.height >= 100) {
+              return JSON.stringify({ mainBefore: before, rectH: rect.height, applied: false });
             }
             var id = 'meld-login-layout-fix';
             if (!document.getElementById(id)) {
@@ -642,19 +1075,14 @@ private fun applyLoginLayoutFix(bl: String, view: WebView?) {
               st.id = id;
               st.textContent =
                 'html, body { height: auto !important; min-height: 100% !important; overflow: visible !important; }' +
-                'body > div { height: auto !important; min-height: 100% !important; }' +
                 'main { position: static !important; height: auto !important;' +
                 '       min-height: 100dvh !important; max-height: none !important;' +
                 '       overflow: visible !important; }';
               document.head.appendChild(st);
             }
-            var after = m ? getComputedStyle(m).height : '-';
             return JSON.stringify({
               mainBefore: before,
-              mainAfter: after,
-              mainBox: box,
-              bodyH: document.body ? document.body.scrollHeight : -1,
-              innerH: window.innerHeight,
+              mainAfter: getComputedStyle(m).height,
               applied: !!document.getElementById(id)
             });
           } catch (e) {
@@ -669,10 +1097,6 @@ private fun applyLoginLayoutFix(bl: String, view: WebView?) {
     }
 }
 
-/**
- * Attempts to read the sp_dc cookie from the CookieManager.
- * Returns null if the cookie is not yet available.
- */
 private fun extractSpDcCookie(): String? {
     val allCookies = CookieManager.getInstance().getCookie("https://open.spotify.com")
     if (allCookies.isNullOrBlank()) return null
@@ -686,17 +1110,10 @@ private fun extractSpDcCookie(): String? {
         ?.second
 }
 
-/**
- * Extracts sp_dc/sp_key cookies, stops the WebView, and fetches the access
- * token in the background using [SpotifyAuth.fetchAccessToken].
- *
- * Uses [tokenFetchStarted] as an atomic guard so only one invocation ever runs,
- * preventing the race between shouldOverrideUrlLoading and onPageFinished.
- */
 private fun extractAndFetchToken(
     view: WebView?,
     context: Context,
-    scope: kotlinx.coroutines.CoroutineScope,
+    scope: CoroutineScope,
     navController: NavController,
     setProcessing: (Boolean) -> Unit,
     setStatus: (String) -> Unit,
@@ -722,10 +1139,9 @@ private fun extractAndFetchToken(
     val spDc = cookieMap["sp_dc"]
     if (spDc.isNullOrBlank()) {
         Timber.w("SpotifyLogin: sp_dc not found in cookies (keys: ${cookieMap.keys})")
-        // The login page completed but never produced the session cookie. Whether any cookie at
-        // all arrived separates "login never actually happened" from "cookie was dropped".
         BrokenLogin.e(
-            bl, "token.noCookie",
+            bl,
+            "token.noCookie",
             BrokenLogin.kv("cookieNames" to cookieMap.keys.joinToString(",").ifEmpty { "NONE" }),
         )
         setProcessing(true)
@@ -736,14 +1152,43 @@ private fun extractAndFetchToken(
     }
 
     val spKey = cookieMap["sp_key"] ?: ""
+    completeSpotifyLoginWithCookies(
+        spDc = spDc,
+        spKey = spKey,
+        bl = bl,
+        context = context,
+        scope = scope,
+        navController = navController,
+        stopWebView = {
+            view?.stopLoading()
+            view?.loadUrl("about:blank")
+        },
+        setProcessing = setProcessing,
+        setStatus = setStatus,
+        setError = setError,
+        tokenFetchStarted = tokenFetchStarted,
+    )
+}
+
+private fun completeSpotifyLoginWithCookies(
+    spDc: String,
+    spKey: String,
+    bl: String,
+    context: Context,
+    scope: CoroutineScope,
+    navController: NavController,
+    stopWebView: () -> Unit,
+    setProcessing: (Boolean) -> Unit,
+    setStatus: (String) -> Unit,
+    setError: (Boolean) -> Unit,
+    tokenFetchStarted: AtomicBoolean,
+) {
     Timber.d("SpotifyLogin: sp_dc found (${spDc.take(8)}...), starting token fetch")
 
     setProcessing(true)
     setError(false)
     setStatus(context.getString(R.string.spotify_status_verifying))
-
-    view?.stopLoading()
-    view?.loadUrl("about:blank")
+    stopWebView()
 
     scope.launch(Dispatchers.IO) {
         try {
@@ -757,15 +1202,13 @@ private fun extractAndFetchToken(
             }
             Timber.d("SpotifyLogin: fetching access token via SpotifyAuth (with TOTP)...")
 
-            // SpotifyAuth chains three remote dependencies — the TOTP secret gist, Spotify's
-            // server-time endpoint and /api/token — and collapses them into one Result. Logging
-            // the failure here is the only place the distinction survives.
             val tokenResult = SpotifyAuth.fetchAccessToken(spDc, spKey)
             tokenResult.onFailure { BrokenLogin.fail(bl, "token.fetch", it) }
             val token = tokenResult.getOrThrow()
             Timber.d("SpotifyLogin: token obtained (anonymous=${token.isAnonymous})")
             BrokenLogin.i(
-                bl, "token.ok",
+                bl,
+                "token.ok",
                 BrokenLogin.kv(
                     "anonymous" to token.isAnonymous,
                     "accessToken" to BrokenLogin.redact(token.accessToken),
@@ -819,9 +1262,6 @@ private fun extractAndFetchToken(
     }
 }
 
-/**
- * Maps authentication exceptions to user-friendly error messages.
- */
 private fun classifyLoginError(context: Context, e: Exception): String {
     val msg = e.message.orEmpty()
     return when {
@@ -838,20 +1278,3 @@ private fun classifyLoginError(context: Context, e: Exception): String {
             context.getString(R.string.spotify_login_error)
     }
 }
-
-/**
- * Desktop Chrome User-Agent. Required by the social login providers:
- * - Facebook's mobile JS has compatibility issues with Android WebView
- * - Spotify and social login providers render more stable desktop pages
- *
- * A mobile UA was tried here and reverted. It did **not** fix the black login screen — Spotify's
- * `<main>` still collapsed to 48 px around 729 px of content under both user agents, so the page
- * is responsive rather than desktop-vs-mobile and the UA was never the cause. What it did do was
- * send Facebook OAuth to `m.facebook.com`, whose bundle then threw
- * `Uncaught TypeError: Cannot read properties of undefined (reading 'getElementsByTagName')`
- * and left the login unusable — exactly the incompatibility this constant exists to avoid.
- *
- * The collapsed layout is handled where it actually occurs, in [applyLoginLayoutFix].
- */
-private const val USER_AGENT_DESKTOP =
-    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"

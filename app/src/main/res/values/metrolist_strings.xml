@@ -1072,6 +1072,17 @@
     <string name="spotify_login_error_rejected">Spotify rejected the request. Please try again later.</string>
     <string name="spotify_login_error_network">Network error. Please check your connection and try again.</string>
     <string name="spotify_login_success">Connected to Spotify</string>
+    <string name="spotify_use_cookie">Use Cookie</string>
+    <string name="spotify_cookie_login_title">Log in with sp_dc cookie</string>
+    <string name="spotify_cookie_login_description">If Spotify or Google blocks the in-app browser:\n1. Open open.spotify.com in Chrome, Edge, or Firefox (desktop or cookie-enabled browser) and log in.\n2. Open DevTools (F12) → Application → Cookies → https://open.spotify.com.\n3. Copy the sp_dc cookie value and paste it below.</string>
+    <string name="spotify_cookie_input_label">sp_dc cookie</string>
+    <string name="spotify_cookie_input_hint">Paste sp_dc value or cookie string</string>
+    <string name="spotify_cookie_connect">Connect</string>
+    <string name="spotify_cookie_open_browser">Open in browser</string>
+    <string name="spotify_cookie_invalid">Please enter a valid sp_dc cookie value.</string>
+    <string name="spotify_google_webview_blocked">Google blocks \"Continue with Google\" inside embedded app browsers. Sign in via your browser and connect with your sp_dc cookie instead.</string>
+    <string name="spotify_webview_error_banner">Spotify rejected the in-app browser check. Try reloading or log in using your sp_dc cookie from a regular browser.</string>
+    <string name="spotify_reload">Reload</string>
     <string name="spotify_token_expired">Spotify session expired, please log in again</string>
     <string name="spotify_no_tracks">No tracks found</string>
     <string name="spotify_mapping_info">The first time you play a song from Spotify, there may be a short delay while the app matches it to a YouTube Music equivalent. Subsequent plays will be instant thanks to local caching.</string>

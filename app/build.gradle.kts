@@ -272,6 +272,7 @@ dependencies {
 
     implementation(libs.activity)
     implementation(libs.browser)
+    implementation(libs.webkit)
     implementation(libs.hilt.navigation)
     implementation(libs.datastore)
 
