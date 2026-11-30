@@ -98,9 +98,15 @@ private data class CommunityLink(
     val url: String
 )
 
+private val melodyDeveloper = Contributor(
+    name = "amorish",
+    roleRes = R.string.credits_developer,
+    githubHandle = "amorish",
+)
+
 private val meldDeveloper = Contributor(
     name = "Francesco Grazioso",
-    roleRes = R.string.credits_developer,
+    roleRes = R.string.credits_meld_developer,
     githubHandle = "FrancescoGrazioso",
 )
 
@@ -120,8 +126,8 @@ private val upstreamCollaborators = listOf(
 
 private val communityLinks = listOf(
     CommunityLink(R.string.credits_discord, R.drawable.discord, "https://discord.gg/sAErRUVbsK"),
-    CommunityLink(R.string.credits_view_repo, R.drawable.github, "https://github.com/FrancescoGrazioso/Meld"),
-    CommunityLink(R.string.credits_license_name, R.drawable.info, "https://github.com/FrancescoGrazioso/Meld/blob/main/LICENSE")
+    CommunityLink(R.string.credits_view_repo, R.drawable.github, "https://github.com/amorish/Melody"),
+    CommunityLink(R.string.credits_license_name, R.drawable.info, "https://github.com/amorish/Melody/blob/main/LICENSE")
 )
 
 private fun handleEasterEggClick(
@@ -395,18 +401,18 @@ fun AboutScreen(
     
             SectionHeader(stringResource(R.string.credits_developer))
     
-            // Meld developer
+            // Melody developer
             ContributorAvatar(
-                avatarUrl = meldDeveloper.avatarUrl,
+                avatarUrl = melodyDeveloper.avatarUrl,
                 sizeDp = 180,
                 shape = CircleShape,
-                contentDescription = meldDeveloper.name,
+                contentDescription = melodyDeveloper.name,
             )
     
             Spacer(Modifier.height(24.dp))
     
             Text(
-                text = meldDeveloper.name,
+                text = melodyDeveloper.name,
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
                 color = MaterialTheme.colorScheme.onSurface,
@@ -426,7 +432,7 @@ fun AboutScreen(
                         label = stringResource(R.string.credits_github),
                         iconRes = R.drawable.github,
                         iconSize = 24.dp,
-                        onClick = { uriHandler.openUri(meldDeveloper.githubUrl) }
+                        onClick = { uriHandler.openUri(melodyDeveloper.githubUrl) }
                     )
                 }
             }
@@ -453,7 +459,7 @@ fun AboutScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
             ) {
-                val allUpstreamContributors = listOf(upstreamLeadDeveloper) + upstreamCollaborators
+                val allUpstreamContributors = listOf(meldDeveloper, upstreamLeadDeveloper) + upstreamCollaborators
                 Column(modifier = Modifier.padding(vertical = 8.dp)) {
                     allUpstreamContributors.forEachIndexed { index, contributor ->
                         var clickCount by remember(contributor.name) { mutableIntStateOf(0) }

@@ -39,15 +39,19 @@ object Updater {
     private var cachedAllReleases: List<ReleaseInfo> = emptyList()
     
     private const val CHECK_INTERVAL_MILLIS = 2 * 60 * 60 * 1000L // 2 hours
-    private const val GITHUB_API_BASE = "https://api.github.com/repos/FrancescoGrazioso/Meld"
+    private const val GITHUB_API_BASE = "https://api.github.com/repos/amorish/Melody"
+    private val SEMVER_REGEX = Regex("""\d+(?:\.\d+)+""")
+
+    private fun normalizeVersion(raw: String): String =
+        SEMVER_REGEX.find(raw)?.value ?: raw.removePrefix("v").trim()
 
     /**
      * Compares two version strings.
      * Returns: 1 if v1 > v2, -1 if v1 < v2, 0 if equal
      */
     fun compareVersions(v1: String, v2: String): Int {
-        val v1Parts = v1.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
-        val v2Parts = v2.removePrefix("v").split(".").map { it.toIntOrNull() ?: 0 }
+        val v1Parts = normalizeVersion(v1).split(".").map { it.toIntOrNull() ?: 0 }
+        val v2Parts = normalizeVersion(v2).split(".").map { it.toIntOrNull() ?: 0 }
         val maxLength = maxOf(v1Parts.size, v2Parts.size)
         
         for (i in 0 until maxLength) {
@@ -96,8 +100,8 @@ object Updater {
             
             // Parse architecture and variant from filename
             val (arch, variant) = when {
-                name == "Meld.apk" -> "universal" to "foss"
-                name == "Meld-with-Google-Cast.apk" -> "universal" to "gms"
+                name == "Melody.apk" || name == "Meld.apk" -> "universal" to "foss"
+                name == "Melody-with-Google-Cast.apk" || name == "Meld-with-Google-Cast.apk" -> "universal" to "gms"
                 name.startsWith("app-") && name.endsWith("-release.apk") -> {
                     val arch = name.removePrefix("app-").removeSuffix("-release.apk")
                     arch to "foss"
@@ -132,9 +136,11 @@ object Updater {
                     .bodyAsText()
                 val json = JSONObject(response)
                 
+                val tagName = json.getString("tag_name")
+                val releaseTitle = json.getString("name")
                 val releaseInfo = ReleaseInfo(
-                    tagName = json.getString("tag_name"),
-                    versionName = json.getString("name"),
+                    tagName = tagName,
+                    versionName = normalizeVersion(tagName.ifBlank { releaseTitle }),
                     description = json.getString("body"),
                     releaseDate = json.getString("published_at"),
                     assets = parseAssets(json.getJSONArray("assets"))
@@ -172,9 +178,11 @@ object Updater {
                     
                     for (i in 0 until json.length()) {
                         val releaseObj = json.getJSONObject(i)
+                        val tagName = releaseObj.getString("tag_name")
+                        val releaseTitle = releaseObj.getString("name")
                         releases.add(ReleaseInfo(
-                            tagName = releaseObj.getString("tag_name"),
-                            versionName = releaseObj.getString("name"),
+                            tagName = tagName,
+                            versionName = normalizeVersion(tagName.ifBlank { releaseTitle }),
                             description = releaseObj.getString("body"),
                             releaseDate = releaseObj.getString("published_at"),
                             assets = parseAssets(releaseObj.getJSONArray("assets"))

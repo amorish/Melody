@@ -30,8 +30,11 @@ import kotlinx.serialization.json.jsonObject
 class SpotifyHashSync(private val context: Context) {
 
     companion object {
-        private const val REMOTE_URL =
-            "https://francescograzioso.github.io/Meld/spotify-gql-hashes.json"
+        private val REMOTE_URLS = listOf(
+            "https://raw.githubusercontent.com/amorish/Melody/main/docs/spotify-gql-hashes.json",
+            "https://amorish.github.io/Melody/spotify-gql-hashes.json",
+            "https://francescograzioso.github.io/Meld/spotify-gql-hashes.json",
+        )
         private const val STALE_THRESHOLD_MS = 24 * 60 * 60 * 1000L // 24 hours
         private const val FETCH_TIMEOUT_MS = 10_000
 
@@ -141,26 +144,29 @@ class SpotifyHashSync(private val context: Context) {
         }
     }
 
-    private fun fetchRemoteJson(): String? =
-        try {
-            val connection = URL(REMOTE_URL).openConnection() as HttpURLConnection
-            connection.connectTimeout = FETCH_TIMEOUT_MS
-            connection.readTimeout = FETCH_TIMEOUT_MS
-            connection.setRequestProperty("Accept", "application/json")
+    private fun fetchRemoteJson(): String? {
+        for (remoteUrl in REMOTE_URLS) {
+            try {
+                val connection = URL(remoteUrl).openConnection() as HttpURLConnection
+                connection.connectTimeout = FETCH_TIMEOUT_MS
+                connection.readTimeout = FETCH_TIMEOUT_MS
+                connection.setRequestProperty("Accept", "application/json")
 
-            if (connection.responseCode == HttpURLConnection.HTTP_OK) {
-                connection.inputStream.bufferedReader().use { it.readText() }
-            } else {
-                Timber.tag("HashSync").w(
-                    "Remote returned HTTP %d",
-                    connection.responseCode,
-                )
-                null
+                if (connection.responseCode == HttpURLConnection.HTTP_OK) {
+                    return connection.inputStream.bufferedReader().use { it.readText() }
+                } else {
+                    Timber.tag("HashSync").w(
+                        "Remote %s returned HTTP %d",
+                        remoteUrl,
+                        connection.responseCode,
+                    )
+                }
+            } catch (e: Exception) {
+                Timber.tag("HashSync").w(e, "Failed to fetch remote hashes from %s", remoteUrl)
             }
-        } catch (e: Exception) {
-            Timber.tag("HashSync").w(e, "Failed to fetch remote hashes")
-            null
         }
+        return null
+    }
 
     private fun parseRemoteJson(rawJson: String): Map<String, SpotifyHashProvider.RemoteHashEntry> {
         return try {
