@@ -1,3 +1,18 @@
+---v1.0.0.2
+# What's new in Melody 1.0.0.2
+
+Synced with upstream **Meld v0.9.2.1 & v0.9.2.2** hotfixes alongside the full Spotify UI & widget refresh:
+
+## 🔐 Spotify Login Fix (Upstream Meld 0.9.2.1 / 0.9.2.2)
+
+- **WebView login reliability** — added multi-tier `X-Requested-With` package suppression fallback (`DOCUMENT_START_SCRIPT` and page-start override) plus host-aware User-Agent switching with reload so Spotify verification/CAPTCHA completes properly alongside Melody's `sp_dc` cookie fallback and profile auto-refresh.
+
+## 🎨 Player, Library & Home Screen Widget
+
+- **Adjustable Spotify-style home widget** — replaced legacy widgets with a single resizable widget supporting `4x1 Compact`, `4x2 Medium`, `4x3+ Expanded`, and `#5A5759` Idle recommendation states with dynamic album-art Palette tinting and quick-access shortcuts.
+- **Now Playing polish** — centered the animated 1-line lyrics strip vertically between cover art and song title, and upgraded playback slider scrubbing to display-synced (`withFrameNanos`) frame interpolation with zero release flicker.
+- **Spotify-aligned navigation & browsing** — updated bottom navigation blend, Spotify Browse/Charts grid layout, 3-column Library grid/list views, Liked Songs header with pull-down search and sort sheet, Recents cards, new `Melody` branding & skeleton placeholders, profile drawer navigation, and updated Spotify GraphQL hashes.
+
 ---v0.9.2
 # What's new in Meld 0.9.2
 

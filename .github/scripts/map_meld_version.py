@@ -2,9 +2,9 @@
 """Map upstream Meld versions to Melody versions and update app/build.gradle.kts.
 
 Mapping rules (baseline: Meld 0.9.2 -> Melody 1.0.0):
-  - Meld 0.9.x (x >= 2) -> Melody 1.0.(x - 2)   [0.9.2 -> 1.0.0, 0.9.3 -> 1.0.1]
-  - Meld 0.m.p (m >= 10) -> Melody 1.(m - 9).p    [0.10.0 -> 1.1.0]
-  - Meld M.m.p (M >= 1)  -> Melody (M + 1).m.p    [1.0.0 -> 2.0.0]
+  - Meld 0.9.x[.h] (x >= 2) -> Melody 1.0.(x - 2)[.h]  [0.9.2 -> 1.0.0, 0.9.2.2 -> 1.0.0.2, 0.9.3 -> 1.0.1]
+  - Meld 0.m.p[.h] (m >= 10) -> Melody 1.(m - 9).p[.h]  [0.10.0 -> 1.1.0]
+  - Meld M.m.p[.h] (M >= 1)  -> Melody (M + 1).m.p[.h]  [1.0.0 -> 2.0.0]
 """
 
 from __future__ import annotations
@@ -14,12 +14,12 @@ from pathlib import Path
 import re
 import sys
 
-SEMVER_PATTERN = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?")
+SEMVER_PATTERN = re.compile(r"(\d+)\.(\d+)(?:\.(\d+))?(?:\.(\d+))?")
 VERSION_NAME_PATTERN = re.compile(r'^(\s*versionName\s*=\s*")([^"]+)(")', re.MULTILINE)
 VERSION_CODE_PATTERN = re.compile(r'^(\s*versionCode\s*=\s*)(\d+)', re.MULTILINE)
 
 
-def parse_semver(version: str) -> tuple[int, int, int]:
+def parse_semver(version: str) -> tuple[int, int, int, int]:
     cleaned = version.strip().lstrip("vV")
     match = SEMVER_PATTERN.search(cleaned)
     if not match:
@@ -27,7 +27,8 @@ def parse_semver(version: str) -> tuple[int, int, int]:
     major = int(match.group(1))
     minor = int(match.group(2))
     patch = int(match.group(3) or 0)
-    return major, minor, patch
+    hotfix = int(match.group(4) or 0)
+    return major, minor, patch, hotfix
 
 
 def compare_versions(v1: str, v2: str) -> int:
@@ -37,7 +38,7 @@ def compare_versions(v1: str, v2: str) -> int:
 
 
 def map_meld_to_melody(meld_version: str) -> str:
-    major, minor, patch = parse_semver(meld_version)
+    major, minor, patch, hotfix = parse_semver(meld_version)
     if major == 0:
         if minor < 9 or (minor == 9 and patch < 2):
             raise ValueError(f"Meld version {meld_version!r} is older than baseline 0.9.2")
@@ -48,7 +49,8 @@ def map_meld_to_melody(meld_version: str) -> str:
         melody_major = major + 1
         melody_minor = minor
         melody_patch = patch
-    return f"{melody_major}.{melody_minor}.{melody_patch}"
+    base = f"{melody_major}.{melody_minor}.{melody_patch}"
+    return f"{base}.{hotfix}" if hotfix > 0 else base
 
 
 def read_gradle_version(gradle_path: Path) -> tuple[str, int]:
@@ -71,13 +73,17 @@ def run_self_test() -> None:
     cases = [
         ("0.9.2", "1.0.0"),
         ("v0.9.2", "1.0.0"),
+        ("0.9.2.1", "1.0.0.1"),
+        ("v0.9.2.2", "1.0.0.2"),
         ("0.9.3", "1.0.1"),
         ("v0.9.3", "1.0.1"),
+        ("0.9.3.1", "1.0.1.1"),
         ("0.9.10", "1.0.8"),
         ("0.10.0", "1.1.0"),
         ("0.10.4", "1.1.4"),
         ("0.11.0", "1.2.0"),
         ("1.0.0", "2.0.0"),
+        ("1.0.0.1", "2.0.0.1"),
         ("1.2.3", "2.2.3"),
         ("2.0.0", "3.0.0"),
     ]
