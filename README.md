@@ -1,5 +1,5 @@
 <div align="center">
-<img src="assets/git_banner.webp" width="100%" alt="Melody Banner" style="border-radius: 12px; margin-bottom: 16px"/>
+
 <img src="assets/melody_logo.png" width="140" alt="Melody Logo" style="display: block; margin: 0 auto"/>
 <h1>Melody</h1>
 <p>A Spotify-styled Android music client that fuses Spotify personalization and YouTube Music streaming</p>
@@ -9,7 +9,7 @@
 [![Downloads](https://img.shields.io/github/downloads/amorish/Melody/total?style=for-the-badge)](https://github.com/amorish/Melody/releases)
 
 </div>
-
+<img src="assets/git_banner.webp" width="100%" alt="Melody Banner" style="border-radius: 12px; margin-bottom: 16px"/>
 ## What is Melody?
 
 **Melody** is a customized Android music client fork of [Meld](https://github.com/FrancescoGrazioso/Meld) and [Metrolist](https://github.com/MetrolistGroup/Metrolist), redesigned from the ground up with a **Spotify Mobile-inspired UI & UX**. It connects to your Spotify account for personalized recommendations, search, and home content — while streaming audio through YouTube Music (with optional lossless Qobuz playback).
