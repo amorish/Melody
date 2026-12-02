@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -43,12 +44,14 @@ import androidx.navigation.NavController
 import com.metrolist.music.BuildConfig
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
+import com.metrolist.music.constants.HideListenTogetherKey
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.Material3SettingsGroup
 import com.metrolist.music.ui.component.Material3SettingsItem
 import com.metrolist.music.ui.component.ReleaseNotesCard
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.Updater
+import com.metrolist.music.utils.rememberPreference
 import androidx.compose.runtime.remember
 
 private data class SettingsSearchEntry(
@@ -116,6 +119,15 @@ fun SettingsScreen(
     val sponsorBlockLabel = stringResource(R.string.sponsorblock)
     val darkThemeLabel = stringResource(R.string.dark_theme)
     val pureBlackLabel = stringResource(R.string.pure_black)
+    val removeListenTogetherLabel = stringResource(R.string.remove_listen_together)
+    val removeListenTogetherDesc = stringResource(R.string.remove_listen_together_desc)
+    val listenTogetherLabel = stringResource(R.string.listen_together)
+
+    val (hideListenTogether, onHideListenTogetherChange) =
+        rememberPreference(
+            HideListenTogetherKey,
+            defaultValue = false,
+        )
 
     val searchableEntries = remember(
         appearanceLabel,
@@ -140,11 +152,19 @@ fun SettingsScreen(
         sponsorBlockLabel,
         darkThemeLabel,
         pureBlackLabel,
+        removeListenTogetherLabel,
+        removeListenTogetherDesc,
+        listenTogetherLabel,
+        hideListenTogether,
         hasAndroidAuto,
     ) {
         buildList {
             add(SettingsSearchEntry(appearanceLabel, "$darkThemeLabel • $pureBlackLabel • $lyricsLabel", "settings/appearance", R.drawable.palette, "appearance dark black navbar grid mini player lyrics"))
             add(SettingsSearchEntry(shuffleHomeLabel, shuffleHomeDesc, "settings/appearance", R.drawable.shuffle, "shuffle home random button"))
+            add(SettingsSearchEntry(removeListenTogetherLabel, removeListenTogetherDesc, "settings/appearance", R.drawable.group_outlined, "listen together hide remove"))
+            if (!hideListenTogether) {
+                add(SettingsSearchEntry(listenTogetherLabel, integrationsLabel, "listen_together_from_topbar", R.drawable.group_outlined, "listen together room"))
+            }
             add(SettingsSearchEntry(playerLabel, "$audioQualityLabel • $autoDownloadLabel", "settings/player", R.drawable.play, "audio quality crossfade equalizer volume sleep timer queue"))
             add(SettingsSearchEntry(autoDownloadLabel, autoDownloadDesc, "settings/player", R.drawable.download, "download liked songs favorite offline"))
             add(SettingsSearchEntry(sponsorBlockLabel, playerLabel, "settings/player/sponsorblock", R.drawable.fast_forward, "skip sponsor intro outro"))
@@ -386,6 +406,53 @@ fun SettingsScreen(
                         )
                     }
                 }
+            }
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Material3SettingsGroup(
+            title = stringResource(R.string.integrations),
+            items = buildList {
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.integration),
+                        title = { Text(stringResource(R.string.integrations)) },
+                        description = { Text("Discord, Last.fm, Spotify") },
+                        onClick = { navController.navigate("settings/integrations") },
+                    )
+                )
+                if (!hideListenTogether) {
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.group_outlined),
+                            title = { Text(stringResource(R.string.listen_together)) },
+                            description = { Text(stringResource(R.string.listen_together_settings_desc)) },
+                            onClick = { navController.navigate("listen_together_from_topbar") },
+                        )
+                    )
+                }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.group_outlined),
+                        title = { Text(stringResource(R.string.remove_listen_together)) },
+                        description = { Text(stringResource(R.string.remove_listen_together_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = hideListenTogether,
+                                onCheckedChange = onHideListenTogetherChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (hideListenTogether) R.drawable.check else R.drawable.close,
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                            )
+                        },
+                        onClick = { onHideListenTogetherChange(!hideListenTogether) },
+                    )
+                )
             }
         )
         if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.BASE_VERSION_NAME) {

@@ -122,6 +122,7 @@ import com.metrolist.music.db.entities.Song
 import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.models.MediaMetadata
 import com.metrolist.music.playback.queues.LocalAlbumRadio
+import com.metrolist.music.ui.component.shimmer.CoverArtImage
 import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.resize
 import com.metrolist.music.utils.joinByBullet
@@ -680,17 +681,11 @@ fun ArtistListItem(
     subtitle = if (artist.songCount > 0) pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount) else null,
     badges = badges,
     thumbnailContent = {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(artist.artist.thumbnailUrl?.resize(144, 144))
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
-            modifier = Modifier
-                .size(thumbnailSize)
-                .clip(CircleShape),
+        CoverArtImage(
+            model = artist.artist.thumbnailUrl?.resize(144, 144),
+            contentScale = ContentScale.Crop,
+            shape = CircleShape,
+            modifier = Modifier.size(thumbnailSize),
         )
     },
     trailingContent = trailingContent,
@@ -714,18 +709,11 @@ fun ArtistGridItem(
     subtitle = if (artist.songCount > 0) pluralStringResource(R.plurals.n_song, artist.songCount, artist.songCount) else "",
     badges = badges,
     thumbnailContent = {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(artist.artist.thumbnailUrl?.resize(544, 544))
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
+        CoverArtImage(
+            model = artist.artist.thumbnailUrl?.resize(544, 544),
             contentScale = ContentScale.Crop,
-            modifier = Modifier
-                .fillMaxSize()
-                .clip(CircleShape)
+            shape = CircleShape,
+            modifier = Modifier.fillMaxSize(),
         )
     },
     fillMaxWidth = fillMaxWidth,
@@ -936,7 +924,7 @@ private fun SpotifyPlaylistPlaceholderCover(
         offlineName -> R.drawable.offline
         cachedName -> R.drawable.cached
         uploadedName -> R.drawable.backup
-        else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.queue_music
+        else -> if (autoPlaylist) R.drawable.trending_up else R.drawable.small_icon
     }
     val iconTint = when {
         isLikedCover -> Color.White
@@ -1560,20 +1548,11 @@ fun ItemThumbnail(
             .clip(shape)
     ) {
         if (albumIndex == null) {
-            AsyncImage(
-                model = ImageRequest.Builder(LocalContext.current)
-                    .data(thumbnailUrl?.resize(544, 544))
-                    .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                    .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                    .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                    .build(),
-                contentDescription = null,
+            CoverArtImage(
+                model = thumbnailUrl?.resize(544, 544),
                 contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-                placeholder = painterResource(R.drawable.music_note),
-                error = painterResource(R.drawable.music_note),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(shape)
+                shape = shape,
+                modifier = Modifier.fillMaxSize(),
             )
         }
 
@@ -1642,16 +1621,11 @@ fun LocalThumbnail(
             .aspectRatio(thumbnailRatio)
             .clip(shape)
     ) {
-        AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(thumbnailUrl)
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
+        CoverArtImage(
+            model = thumbnailUrl,
             contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-            modifier = Modifier.fillMaxSize()
+            shape = shape,
+            modifier = Modifier.fillMaxSize(),
         )
 
         AnimatedVisibility(
@@ -1752,27 +1726,21 @@ fun PlaylistThumbnail(
         ) {
             placeHolder()
         }
-        1 -> AsyncImage(
-            model = ImageRequest.Builder(LocalContext.current)
-                .data(thumbnails[0].resize((size.value * 3).toInt()))
-                .apply { /* Removed cache key extensions due to unresolved in env */ }
-                .memoryCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .diskCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .networkCachePolicy(coil3.request.CachePolicy.ENABLED)
-                .build(),
-            contentDescription = null,
-            contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-            placeholder = painterResource(R.drawable.queue_music),
-            error = painterResource(R.drawable.queue_music),
-            modifier = Modifier
-                .size(size)
-                .clip(shape)
-        )
+        1 -> {
+            CoverArtImage(
+                model = thumbnails[0].resize((size.value * 3).toInt()),
+                contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
+                shape = shape,
+                modifier = Modifier.size(size),
+            )
+        }
         else -> Box(
             modifier = Modifier
                 .size(size)
                 .clip(shape)
+                .background(SpotifyColors.SurfaceElevated)
         ) {
+            val placeholderPainter = painterResource(R.drawable.cover_art_placeholder)
             listOf(
                 Alignment.TopStart,
                 Alignment.TopEnd,
@@ -1789,8 +1757,9 @@ fun PlaylistThumbnail(
                         .build(),
                     contentDescription = null,
                     contentScale = if (cropAlbumArt) ContentScale.Crop else ContentScale.Fit,
-                    placeholder = painterResource(R.drawable.queue_music),
-                    error = painterResource(R.drawable.queue_music),
+                    placeholder = placeholderPainter,
+                    error = placeholderPainter,
+                    fallback = placeholderPainter,
                     modifier = Modifier
                         .align(alignment)
                         .size(size / 2)

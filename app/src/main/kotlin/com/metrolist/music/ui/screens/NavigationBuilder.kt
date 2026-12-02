@@ -360,6 +360,29 @@ fun NavGraphBuilder.navigationBuilder(
         YouTubeBrowseScreen(navController)
     }
 
+    composable(
+        route = "spotify_category/{categoryId}?title={title}",
+        arguments =
+            listOf(
+                navArgument("categoryId") {
+                    type = NavType.StringType
+                },
+                navArgument("title") {
+                    type = NavType.StringType
+                    nullable = true
+                    defaultValue = null
+                },
+            ),
+    ) { backStackEntry ->
+        val categoryId = backStackEntry.arguments?.getString("categoryId").orEmpty()
+        val categoryTitle = backStackEntry.arguments?.getString("title").orEmpty()
+        SpotifyCategoryScreen(
+            navController = navController,
+            categoryId = categoryId,
+            categoryTitle = categoryTitle,
+        )
+    }
+
     composable("settings") {
         SettingsScreen(navController, latestVersionName)
     }

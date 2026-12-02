@@ -8,6 +8,7 @@ package com.metrolist.music.ui.screens.library
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -39,9 +39,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -50,22 +52,14 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
 import androidx.navigation.compose.currentBackStackEntryAsState
-import com.metrolist.innertube.utils.parseCookieString
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.constants.CONTENT_TYPE_HEADER
 import com.metrolist.music.constants.CONTENT_TYPE_PLAYLIST
-import com.metrolist.music.constants.GridItemSize
-import com.metrolist.music.constants.GridItemsSizeKey
-import com.metrolist.music.constants.GridThumbnailHeight
-import com.metrolist.music.constants.InnerTubeCookieKey
-import com.metrolist.music.constants.LibraryListItemHeight
-import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.LibraryViewType
 import com.metrolist.music.constants.PlaylistSortDescendingKey
 import com.metrolist.music.constants.PlaylistSortType
 import com.metrolist.music.constants.PlaylistSortTypeKey
-import com.metrolist.music.constants.PlaylistViewTypeKey
 import com.metrolist.music.constants.ShowCachedPlaylistKey
 import com.metrolist.music.constants.ShowDownloadedPlaylistKey
 import com.metrolist.music.constants.ShowLikedPlaylistKey
@@ -76,38 +70,41 @@ import com.metrolist.music.constants.ShowUploadedPlaylistKey
 import com.metrolist.music.constants.YtmSyncKey
 import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.db.entities.PlaylistEntity
+import com.metrolist.music.extensions.matchesNormalizedQuery
+import com.metrolist.music.extensions.normalizeForSearch
+import com.metrolist.music.extensions.reversed
 import com.metrolist.music.ui.component.CreatePlaylistDialog
 import com.metrolist.music.ui.component.HideOnScrollFAB
 import com.metrolist.music.ui.component.LibrarySearchEmptyPlaceholder
-import com.metrolist.music.ui.component.LibrarySearchHeader
-import com.metrolist.music.ui.component.LibraryPlaylistGridItem
-import com.metrolist.music.ui.component.LibraryPlaylistListItem
+import com.metrolist.music.ui.component.LibrarySortAndSearchBar
 import com.metrolist.music.ui.component.LocalMenuState
-import com.metrolist.music.ui.component.PlaylistGridItem
-import com.metrolist.music.ui.component.PlaylistListItem
-import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.PlaylistDownloadBadge
+import com.metrolist.music.ui.component.SpotifyLibraryGridItem
+import com.metrolist.music.ui.component.SpotifyLibraryListItem
+import com.metrolist.music.ui.component.SpotifyLibraryPlaceholderType
+import com.metrolist.music.ui.component.rememberPinnedSpeedDialIds
+import com.metrolist.music.ui.menu.PlaylistMenu
+import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
+import com.metrolist.music.ui.menu.YouTubePlaylistMenu
 import com.metrolist.music.ui.theme.SpotifyColors
-import com.metrolist.music.ui.component.SpotifyFolderGridItem
-import com.metrolist.music.ui.component.SpotifyFolderListItem
-import com.metrolist.music.extensions.matchesNormalizedQuery
-import com.metrolist.music.extensions.normalizeForSearch
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.rememberEnumPreference
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.LibraryPlaylistsViewModel
-import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
 import com.metrolist.music.viewmodels.SpotifyViewModel
+import com.metrolist.innertube.models.PlaylistItem
+import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.spotify.SpotifyMapper
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import java.text.Collator
 import java.util.UUID
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.only
 
 private data class VisiblePlaylistItem(
     val key: String,
     val playlist: Playlist,
     val autoPlaylist: Boolean,
+    val placeholderType: SpotifyLibraryPlaceholderType = SpotifyLibraryPlaceholderType.PLAYLIST,
     val route: String? = null,
 )
 
@@ -137,7 +134,6 @@ fun LibraryPlaylistsScreen(
         PlaylistSortDescendingKey,
         true
     )
-    val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
     val playlists by viewModel.allPlaylists.collectAsState()
 
@@ -161,11 +157,64 @@ fun LibraryPlaylistsScreen(
     // Faithful hierarchical view: folders + only the playlists at the library
     // root. Playlists nested in folders are reachable via SpotifyFolderScreen.
     val spotifyFolders by spotifyViewModel.spotifyRootFolders.collectAsState()
-    val spotifyPlaylists by spotifyViewModel.spotifyRootPlaylists.collectAsState()
+    val spotifyRootPlaylists by spotifyViewModel.spotifyRootPlaylists.collectAsState()
+    val allSpotifyPlaylists by spotifyViewModel.spotifyPlaylists.collectAsState()
+    val spotifyPlaylists = remember(spotifyFolders, spotifyRootPlaylists, allSpotifyPlaylists) {
+        if (spotifyFolders.isEmpty() && spotifyRootPlaylists.isEmpty()) {
+            allSpotifyPlaylists
+        } else {
+            spotifyRootPlaylists
+        }
+    }
     val spotifyLikedSongsTotal by spotifyViewModel.likedSongsTotal.collectAsState()
     val isUsingFallback by spotifyViewModel.isUsingFallback.collectAsState()
-    val fallbackReason by spotifyViewModel.fallbackReason.collectAsState()
     val needsSpotifyReLogin by spotifyViewModel.needsReLogin.collectAsState()
+
+    val pinnedIds = rememberPinnedSpeedDialIds()
+    val likedSongsTitle = stringResource(R.string.liked_songs_title)
+    val playlistLabel = stringResource(R.string.playlist_label)
+    val locale = LocalLocale.current.platformLocale
+    val collator = remember(locale) {
+        Collator.getInstance(locale).apply {
+            strength = Collator.PRIMARY
+        }
+    }
+    val showSpotifyLikedSongs = isSpotifyActive && spotifyLikedSongsTotal > 0 &&
+        matchesNormalizedQuery(normalizedQuery, likedSongsTitle)
+    val filteredSpotifyFolders = remember(spotifyFolders, normalizedQuery) {
+        if (normalizedQuery.isBlank()) {
+            spotifyFolders
+        } else {
+            spotifyFolders.filter { matchesNormalizedQuery(normalizedQuery, it.name) }
+        }
+    }
+    val filteredSpotifyPlaylists = remember(
+        spotifyPlaylists,
+        normalizedQuery,
+        sortType,
+        sortDescending,
+        pinnedIds,
+        collator,
+    ) {
+        val matched = if (normalizedQuery.isBlank()) {
+            spotifyPlaylists
+        } else {
+            spotifyPlaylists.filter { pl ->
+                matchesNormalizedQuery(
+                    normalizedQuery,
+                    pl.name,
+                    pl.owner?.displayName.orEmpty(),
+                )
+            }
+        }
+        val sorted = when (sortType) {
+            PlaylistSortType.NAME -> matched.sortedWith(compareBy(collator) { it.name }).reversed(sortDescending)
+            PlaylistSortType.SONG_COUNT -> matched.sortedBy { it.tracks?.total ?: 0 }.reversed(sortDescending)
+            else -> if (sortDescending) matched else matched.reversed()
+        }
+        val (pinned, unpinned) = sorted.partition { "spotify:${it.id}" in pinnedIds }
+        pinned + unpinned
+    }
 
     LaunchedEffect(isSpotifyActive) {
         if (isSpotifyActive) {
@@ -256,6 +305,7 @@ fun LibraryPlaylistsScreen(
                         key = "likedPlaylist",
                         playlist = likedPlaylist,
                         autoPlaylist = true,
+                        placeholderType = SpotifyLibraryPlaceholderType.LIKED,
                         route = "auto_playlist/liked",
                     ),
                 )
@@ -266,6 +316,7 @@ fun LibraryPlaylistsScreen(
                         key = "downloadedPlaylist",
                         playlist = downloadPlaylist,
                         autoPlaylist = true,
+                        placeholderType = SpotifyLibraryPlaceholderType.DOWNLOADED,
                         route = "auto_playlist/downloaded",
                     ),
                 )
@@ -276,6 +327,7 @@ fun LibraryPlaylistsScreen(
                         key = "cachedPlaylist",
                         playlist = cachedPlaylist,
                         autoPlaylist = true,
+                        placeholderType = SpotifyLibraryPlaceholderType.CACHED,
                         route = "cache_playlist/cached",
                     ),
                 )
@@ -286,6 +338,7 @@ fun LibraryPlaylistsScreen(
                         key = "TopPlaylist",
                         playlist = topPlaylist,
                         autoPlaylist = true,
+                        placeholderType = SpotifyLibraryPlaceholderType.TOP,
                         route = "top_playlist/$topSize",
                     ),
                 )
@@ -296,6 +349,7 @@ fun LibraryPlaylistsScreen(
                         key = "uploadedPlaylist",
                         playlist = uploadedPlaylist,
                         autoPlaylist = true,
+                        placeholderType = SpotifyLibraryPlaceholderType.UPLOADED,
                         route = "auto_playlist/uploaded",
                     ),
                 )
@@ -321,11 +375,6 @@ fun LibraryPlaylistsScreen(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val scrollToTop =
         backStackEntry?.savedStateHandle?.getStateFlow("scrollToTop", false)?.collectAsState()
-
-    val (innerTubeCookie) = rememberPreference(InnerTubeCookieKey, "")
-    val isLoggedIn = remember(innerTubeCookie) {
-        "SAPISID" in parseCookieString(innerTubeCookie)
-    }
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
@@ -361,76 +410,74 @@ fun LibraryPlaylistsScreen(
         )
     }
 
-    val headerContent = @Composable {
-        LibrarySearchHeader(
+    val headerContent: @Composable (Modifier) -> Unit = { headerModifier ->
+        LibrarySortAndSearchBar(
+            sortType = sortType,
+            sortDescending = sortDescending,
+            onSortTypeChange = onSortTypeChange,
+            onSortDescendingChange = onSortDescendingChange,
+            sortTypeText = { type ->
+                when (type) {
+                    PlaylistSortType.CREATE_DATE -> R.string.sort_by_create_date
+                    PlaylistSortType.NAME -> R.string.sort_by_name
+                    PlaylistSortType.SONG_COUNT -> R.string.sort_by_song_count
+                    PlaylistSortType.LAST_UPDATED -> R.string.sort_by_last_updated
+                }
+            },
+            viewType = viewType,
+            onViewTypeChange = onViewTypeChange,
             isSearchActive = isSearchActive,
             searchQuery = searchQuery,
             onSearchQueryChange = viewModel::updateSearchQuery,
-            onBack = {
+            onSearchOpen = { isSearchActive = true },
+            onSearchClose = {
                 isSearchActive = false
                 viewModel.updateSearchQuery("")
             },
             keyboardController = keyboardController,
-            modifier = Modifier.padding(start = 16.dp),
-        ) {
-            SortHeader(
-                sortType = sortType,
-                sortDescending = sortDescending,
-                onSortTypeChange = onSortTypeChange,
-                onSortDescendingChange = onSortDescendingChange,
-                sortTypeText = { sortType ->
-                    when (sortType) {
-                        PlaylistSortType.CREATE_DATE -> R.string.sort_by_create_date
-                        PlaylistSortType.NAME -> R.string.sort_by_name
-                        PlaylistSortType.SONG_COUNT -> R.string.sort_by_song_count
-                        PlaylistSortType.LAST_UPDATED -> R.string.sort_by_last_updated
-                    }
-                },
-            )
+            modifier = headerModifier,
+        )
+    }
 
-            Spacer(Modifier.weight(1f))
+    val isCompletelyEmpty = visibleResults.isEmpty() &&
+        !showSpotifyLikedSongs &&
+        (!isSpotifyActive || (filteredSpotifyFolders.isEmpty() && filteredSpotifyPlaylists.isEmpty()))
 
-            Text(
-                text = pluralStringResource(
-                    R.plurals.n_playlist,
-                    visibleResults.size,
-                    visibleResults.size,
-                ),
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.secondary,
-            )
-
-            IconButton(
-                onClick = { isSearchActive = true },
-                modifier = Modifier.padding(start = 8.dp).size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.search),
-                    contentDescription = stringResource(R.string.search),
+    val showPlaylistMenu: (Playlist) -> Unit = { playlist ->
+        menuState.show {
+            if (playlist.playlist.isEditable || playlist.songCount != 0) {
+                PlaylistMenu(
+                    playlist = playlist,
+                    coroutineScope = coroutineScope,
+                    onDismiss = menuState::dismiss,
                 )
-            }
-
-            IconButton(
-                onClick = {
-                    onViewTypeChange(viewType.toggle())
-                },
-                modifier = Modifier.padding(end = 8.dp).size(40.dp),
-            ) {
-                Icon(
-                    painter =
-                    painterResource(
-                        when (viewType) {
-                            LibraryViewType.LIST -> R.drawable.list
-                            LibraryViewType.GRID -> R.drawable.grid_view
-                        },
-                    ),
-                    contentDescription = stringResource(
-                        when (viewType) {
-                            LibraryViewType.LIST -> R.string.switch_to_grid_view
-                            LibraryViewType.GRID -> R.string.switch_to_list_view
-                        },
-                    ),
-                )
+            } else {
+                playlist.playlist.browseId?.let { browseId ->
+                    YouTubePlaylistMenu(
+                        playlist = PlaylistItem(
+                            id = browseId,
+                            title = playlist.playlist.name,
+                            author = null,
+                            songCountText = null,
+                            thumbnail = playlist.thumbnails.getOrNull(0) ?: "",
+                            playEndpoint = WatchEndpoint(
+                                playlistId = browseId,
+                                params = playlist.playlist.playEndpointParams,
+                            ),
+                            shuffleEndpoint = WatchEndpoint(
+                                playlistId = browseId,
+                                params = playlist.playlist.shuffleEndpointParams,
+                            ),
+                            radioEndpoint = WatchEndpoint(
+                                playlistId = "RDAMPL$browseId",
+                                params = playlist.playlist.radioEndpointParams,
+                            ),
+                            isEditable = false,
+                        ),
+                        coroutineScope = coroutineScope,
+                        onDismiss = menuState::dismiss,
+                    )
+                }
             }
         }
     }
@@ -448,17 +495,19 @@ fun LibraryPlaylistsScreen(
                         key = "filter",
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        filterContent()
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            filterContent()
+                        }
                     }
 
                     item(
                         key = "header",
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        headerContent()
+                        headerContent(Modifier.padding(horizontal = 16.dp))
                     }
 
-                    if (visibleResults.isEmpty()) {
+                    if (isCompletelyEmpty) {
                         item(key = "empty_placeholder") {
                             if (searchQuery.isNotBlank()) {
                                 LibrarySearchEmptyPlaceholder(modifier = Modifier.animateItem())
@@ -478,27 +527,64 @@ fun LibraryPlaylistsScreen(
                         contentType = { CONTENT_TYPE_PLAYLIST },
                     ) { item ->
                         if (item.autoPlaylist) {
-                            PlaylistListItem(
-                                playlist = item.playlist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            item.route?.let(navController::navigate)
-                                        }
-                                        .animateItem(),
+                            SpotifyLibraryListItem(
+                                title = item.playlist.playlist.name,
+                                subtitle = playlistLabel,
+                                thumbnails = emptyList(),
+                                placeholderType = item.placeholderType,
+                                titleColor = if (item.placeholderType == SpotifyLibraryPlaceholderType.LIKED) {
+                                    SpotifyColors.Green
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        item.route?.let(navController::navigate)
+                                    }
+                                    .animateItem(),
                             )
                         } else {
-                            LibraryPlaylistListItem(
-                                menuState = menuState,
-                                coroutineScope = coroutineScope,
-                                playlist = item.playlist,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier = Modifier.animateItem(),
+                            val pl = item.playlist
+                            val songCount = if (pl.songCount == 0 && pl.playlist.remoteSongCount != null) {
+                                pl.playlist.remoteSongCount
+                            } else {
+                                pl.songCount
+                            }
+                            val subtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, songCount, songCount),
+                            )
+                            SpotifyLibraryListItem(
+                                title = pl.playlist.name,
+                                subtitle = subtitle,
+                                thumbnails = pl.thumbnails,
+                                isPinned = pl.id in pinnedIds,
+                                leadingBadge = { PlaylistDownloadBadge(pl.id) },
+                                trailingContent = {
+                                    IconButton(onClick = { showPlaylistMenu(pl) }) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.more_vert),
+                                            contentDescription = null,
+                                        )
+                                    }
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (!pl.playlist.isEditable && pl.songCount == 0 && pl.playlist.browseId != null) {
+                                                navController.navigate("online_playlist/${pl.playlist.browseId}")
+                                            } else {
+                                                navController.navigate("local_playlist/${pl.id}")
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showPlaylistMenu(pl)
+                                        },
+                                    )
+                                    .animateItem(),
                             )
                         }
                     }
@@ -592,24 +678,19 @@ fun LibraryPlaylistsScreen(
                     }
 
                     // Spotify Liked Songs as a special playlist entry
-                    if (isSpotifyActive && spotifyLikedSongsTotal > 0) {
+                    if (showSpotifyLikedSongs) {
                         item(key = "spotify_liked_songs") {
-                            val likedSongsName = stringResource(R.string.spotify_liked_songs)
-                            PlaylistListItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_liked_songs",
-                                        name = likedSongsName,
-                                        remoteSongCount = spotifyLikedSongsTotal,
-                                    ),
-                                    songCount = spotifyLikedSongsTotal,
-                                    songThumbnails = emptyList(),
-                                ),
-                                autoPlaylist = true,
-                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
+                            val likedSongsSubtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            )
+                            SpotifyLibraryListItem(
+                                title = likedSongsTitle,
+                                subtitle = likedSongsSubtitle,
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.LIKED,
                                 titleColor = SpotifyColors.Green,
+                                isPinned = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -621,12 +702,12 @@ fun LibraryPlaylistsScreen(
                                             menuState.show {
                                                 SpotifyPlaylistMenu(
                                                     spotifyId = "spotify:liked_songs",
-                                                    title = likedSongsName,
+                                                    title = likedSongsTitle,
                                                     onNavigate = { navController.navigate("spotify_liked_songs") },
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
@@ -637,18 +718,21 @@ fun LibraryPlaylistsScreen(
                     // organization. Tapping a folder opens its contents in a dedicated
                     // screen instead of inlining them here, so the root view stays
                     // close to what the user sees on Spotify itself (issue #78).
-                    if (isSpotifyActive && spotifyFolders.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyFolders.isNotEmpty()) {
                         items(
-                            items = spotifyFolders,
+                            items = filteredSpotifyFolders,
                             key = { "spotify_folder_${it.uri}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { folder ->
                             val encodedUri = java.net.URLEncoder.encode(folder.uri, Charsets.UTF_8.name())
                             val encodedName = java.net.URLEncoder.encode(folder.name, Charsets.UTF_8.name())
-                            SpotifyFolderListItem(
-                                folder = folder,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
+                            SpotifyLibraryListItem(
+                                title = folder.name,
+                                subtitle = folder.totalChildren.takeIf { it > 0 }?.let {
+                                    pluralStringResource(R.plurals.n_playlist, it, it)
+                                },
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.FOLDER,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -660,32 +744,22 @@ fun LibraryPlaylistsScreen(
                     }
 
                     // Spotify playlists rendered as regular playlist items
-                    if (isSpotifyActive && spotifyPlaylists.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyPlaylists.isNotEmpty()) {
                         items(
-                            items = spotifyPlaylists,
+                            items = filteredSpotifyPlaylists,
                             key = { "spotify_${it.id}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
                             val totalTracks = spotifyPlaylist.tracks?.total ?: 0
-                            val subtitle = joinByBullet(
-                                spotifyPlaylist.owner?.displayName,
-                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
-                            )
-                            PlaylistListItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_${spotifyPlaylist.id}",
-                                        name = spotifyPlaylist.name,
-                                        thumbnailUrl = thumbnailUrl,
-                                    ),
-                                    songCount = totalTracks,
-                                    songThumbnails = listOfNotNull(thumbnailUrl),
-                                ),
-                                autoPlaylist = subtitle.isEmpty(),
-                                subtitleOverride = subtitle.ifEmpty { null },
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
+                            val ownerOrCount = spotifyPlaylist.owner?.displayName?.takeIf { it.isNotBlank() }
+                                ?: totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) }
+                            val subtitle = joinByBullet(playlistLabel, ownerOrCount)
+                            SpotifyLibraryListItem(
+                                title = spotifyPlaylist.name,
+                                subtitle = subtitle,
+                                thumbnails = listOfNotNull(thumbnailUrl),
+                                isPinned = "spotify:${spotifyPlaylist.id}" in pinnedIds,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -701,7 +775,7 @@ fun LibraryPlaylistsScreen(
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
@@ -721,12 +795,13 @@ fun LibraryPlaylistsScreen(
             LibraryViewType.GRID -> {
                 LazyVerticalGrid(
                     state = lazyGridState,
-                    columns =
-                    GridCells.Adaptive(
-                        minSize = if (gridItemSize == GridItemSize.BIG) 104.dp else 84.dp,
-                    ),
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
                 ) {
                     item(
                         key = "filter",
@@ -741,10 +816,10 @@ fun LibraryPlaylistsScreen(
                         span = { GridItemSpan(maxLineSpan) },
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        headerContent()
+                        headerContent(Modifier)
                     }
 
-                    if (visibleResults.isEmpty()) {
+                    if (isCompletelyEmpty) {
                         item(span = { GridItemSpan(maxLineSpan) }) {
                             if (searchQuery.isNotBlank()) {
                                 LibrarySearchEmptyPlaceholder(modifier = Modifier.animateItem())
@@ -764,27 +839,106 @@ fun LibraryPlaylistsScreen(
                         contentType = { CONTENT_TYPE_PLAYLIST },
                     ) { item ->
                         if (item.autoPlaylist) {
-                            PlaylistGridItem(
-                                playlist = item.playlist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                item.route?.let(navController::navigate)
-                                            },
-                                        )
-                                        .animateItem(),
+                            SpotifyLibraryGridItem(
+                                title = item.playlist.playlist.name,
+                                subtitle = playlistLabel,
+                                thumbnails = emptyList(),
+                                placeholderType = item.placeholderType,
+                                titleColor = if (item.placeholderType == SpotifyLibraryPlaceholderType.LIKED) {
+                                    SpotifyColors.Green
+                                } else {
+                                    MaterialTheme.colorScheme.onBackground
+                                },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            item.route?.let(navController::navigate)
+                                        },
+                                    )
+                                    .animateItem(),
                             )
                         } else {
-                            LibraryPlaylistGridItem(
-                                menuState = menuState,
-                                coroutineScope = coroutineScope,
-                                playlist = item.playlist,
-                                modifier = Modifier.animateItem(),
+                            val pl = item.playlist
+                            val songCount = if (pl.songCount == 0 && pl.playlist.remoteSongCount != null) {
+                                pl.playlist.remoteSongCount
+                            } else {
+                                pl.songCount
+                            }
+                            val subtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, songCount, songCount),
                             )
+                            SpotifyLibraryGridItem(
+                                title = pl.playlist.name,
+                                subtitle = subtitle,
+                                thumbnails = pl.thumbnails,
+                                isPinned = pl.id in pinnedIds,
+                                leadingBadge = { PlaylistDownloadBadge(pl.id) },
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .combinedClickable(
+                                        onClick = {
+                                            if (!pl.playlist.isEditable && pl.songCount == 0 && pl.playlist.browseId != null) {
+                                                navController.navigate("online_playlist/${pl.playlist.browseId}")
+                                            } else {
+                                                navController.navigate("local_playlist/${pl.id}")
+                                            }
+                                        },
+                                        onLongClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            showPlaylistMenu(pl)
+                                        },
+                                    )
+                                    .animateItem(),
+                            )
+                        }
+                    }
+
+                    if (needsSpotifyReLogin) {
+                        item(
+                            key = "spotify_relogin_banner",
+                            span = { GridItemSpan(maxLineSpan) },
+                        ) {
+                            androidx.compose.material3.Card(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 8.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = androidx.compose.material3.CardDefaults.cardColors(
+                                    containerColor = SpotifyColors.SurfaceElevated,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Icon(
+                                        painterResource(R.drawable.spotify),
+                                        contentDescription = null,
+                                        tint = SpotifyColors.Green,
+                                    )
+                                    Spacer(modifier = Modifier.padding(horizontal = 8.dp))
+                                    Text(
+                                        text = stringResource(R.string.spotify_session_expired),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = SpotifyColors.TextPrimary,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    androidx.compose.material3.TextButton(
+                                        onClick = {
+                                            navController.navigate("settings/spotify/login")
+                                        },
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.spotify_relogin),
+                                            color = SpotifyColors.Green,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
 
@@ -797,7 +951,7 @@ fun LibraryPlaylistsScreen(
                             androidx.compose.material3.Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .padding(vertical = 8.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
                                     containerColor = SpotifyColors.SurfaceElevated,
@@ -835,23 +989,19 @@ fun LibraryPlaylistsScreen(
                     }
 
                     // Spotify Liked Songs as a special playlist entry (grid)
-                    if (isSpotifyActive && spotifyLikedSongsTotal > 0) {
+                    if (showSpotifyLikedSongs) {
                         item(key = "spotify_liked_songs") {
-                            val likedSongsName = stringResource(R.string.spotify_liked_songs)
-                            PlaylistGridItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_liked_songs",
-                                        name = likedSongsName,
-                                        remoteSongCount = spotifyLikedSongsTotal,
-                                    ),
-                                    songCount = spotifyLikedSongsTotal,
-                                    songThumbnails = emptyList(),
-                                ),
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            val likedSongsSubtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            )
+                            SpotifyLibraryGridItem(
+                                title = likedSongsTitle,
+                                subtitle = likedSongsSubtitle,
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.LIKED,
                                 titleColor = SpotifyColors.Green,
+                                isPinned = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -863,12 +1013,12 @@ fun LibraryPlaylistsScreen(
                                             menuState.show {
                                                 SpotifyPlaylistMenu(
                                                     spotifyId = "spotify:liked_songs",
-                                                    title = likedSongsName,
+                                                    title = likedSongsTitle,
                                                     onNavigate = { navController.navigate("spotify_liked_songs") },
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
@@ -876,17 +1026,21 @@ fun LibraryPlaylistsScreen(
                     }
 
                     // Spotify folders rendered above playlists in grid view
-                    if (isSpotifyActive && spotifyFolders.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyFolders.isNotEmpty()) {
                         items(
-                            items = spotifyFolders,
+                            items = filteredSpotifyFolders,
                             key = { "spotify_folder_${it.uri}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { folder ->
                             val encodedUri = java.net.URLEncoder.encode(folder.uri, Charsets.UTF_8.name())
                             val encodedName = java.net.URLEncoder.encode(folder.name, Charsets.UTF_8.name())
-                            SpotifyFolderGridItem(
-                                folder = folder,
-                                fillMaxWidth = true,
+                            SpotifyLibraryGridItem(
+                                title = folder.name,
+                                subtitle = folder.totalChildren.takeIf { it > 0 }?.let {
+                                    pluralStringResource(R.plurals.n_playlist, it, it)
+                                },
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.FOLDER,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .clickable {
@@ -898,31 +1052,22 @@ fun LibraryPlaylistsScreen(
                     }
 
                     // Spotify playlists in grid view
-                    if (isSpotifyActive && spotifyPlaylists.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyPlaylists.isNotEmpty()) {
                         items(
-                            items = spotifyPlaylists,
+                            items = filteredSpotifyPlaylists,
                             key = { "spotify_${it.id}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
                             val totalTracks = spotifyPlaylist.tracks?.total ?: 0
-                            val subtitle = joinByBullet(
-                                spotifyPlaylist.owner?.displayName,
-                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
-                            )
-                            PlaylistGridItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_${spotifyPlaylist.id}",
-                                        name = spotifyPlaylist.name,
-                                        thumbnailUrl = thumbnailUrl,
-                                    ),
-                                    songCount = totalTracks,
-                                    songThumbnails = listOfNotNull(thumbnailUrl),
-                                ),
-                                fillMaxWidth = true,
-                                autoPlaylist = subtitle.isEmpty(),
-                                subtitleOverride = subtitle.ifEmpty { null },
+                            val ownerOrCount = spotifyPlaylist.owner?.displayName?.takeIf { it.isNotBlank() }
+                                ?: totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) }
+                            val subtitle = joinByBullet(playlistLabel, ownerOrCount)
+                            SpotifyLibraryGridItem(
+                                title = spotifyPlaylist.name,
+                                subtitle = subtitle,
+                                thumbnails = listOfNotNull(thumbnailUrl),
+                                isPinned = "spotify:${spotifyPlaylist.id}" in pinnedIds,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -938,7 +1083,7 @@ fun LibraryPlaylistsScreen(
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )

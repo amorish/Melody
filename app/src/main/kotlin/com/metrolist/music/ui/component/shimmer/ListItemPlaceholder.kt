@@ -6,20 +6,23 @@
 package com.metrolist.music.ui.component.shimmer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.R
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.ThumbnailCornerRadius
@@ -36,14 +39,22 @@ fun ListItemPlaceHolder(
             .height(ListItemHeight)
             .padding(horizontal = 6.dp),
     ) {
-        Spacer(
+        Box(
+            contentAlignment = Alignment.Center,
             modifier =
             Modifier
                 .padding(6.dp)
                 .size(ListThumbnailSize)
                 .clip(thumbnailShape)
-                .background(MaterialTheme.colorScheme.onSurface),
-        )
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.small_icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(ListThumbnailSize * 0.44f),
+            )
+        }
 
         Column(
             modifier =

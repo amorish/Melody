@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="70.79"
+    android:viewportHeight="70.79">
+    <group
+        android:translateX="11.33"
+        android:translateY="11.33">
+        <path
+            android:fillColor="@color/widget_spotify_text_primary"
+            android:fillType="evenOdd"
+            android:pathData="M37.855 20.2265V1.6651C37.855 0.7464 38.5693 0 39.5514 0H46.5153C47.4081 0 48.1223 0.7464 48.1223 1.6651V46.4733C48.1223 47.392 47.4081 48.1374 46.5153 48.1374H39.5514C38.5693 48.1374 37.855 47.392 37.855 46.4733V27.9118L3.9284 47.508C3.1248 47.9696 2.1427 47.9696 1.3392 47.508C0.5357 47.0464 0 46.1939 0 45.2707C0 35.5498 0 12.5886 0 2.8668C0 1.9446 0.5357 1.092 1.3392 0.6304C2.1427 0.1688 3.1248 0.1687 3.9284 0.6294L37.855 20.2265Z" />
+    </group>
+</vector>

@@ -240,9 +240,17 @@ import com.metrolist.music.utils.InnerTubeXPlayer
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.get
 import com.metrolist.music.utils.reportException
+import androidx.core.content.ContextCompat
+import com.metrolist.music.playback.queues.SpotifyLikedSongsQueue
+import com.metrolist.music.playback.queues.SpotifyPlaylistQueue
+import com.metrolist.music.playback.queues.YouTubeAlbumRadio
+import com.metrolist.music.utils.SpotifyTokenManager
 import com.metrolist.music.widget.MetrolistWidgetManager
 import com.metrolist.music.widget.MusicWidgetReceiver
-import com.metrolist.music.widget.PlaylistWidgetReceiver
+import com.metrolist.spotify.Spotify
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import com.metrolist.music.ui.utils.resize
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CancellationException
@@ -442,7 +450,6 @@ class MusicService :
     private var fadingPlayer: ExoPlayer? = null
     private var isCrossfading = false
     private var crossfadeJob: Job? = null
-    private var isRunning = false
     private var mediaSession: MediaLibrarySession? = null
     private var controllerFuture: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
@@ -989,6 +996,9 @@ class MusicService :
         }
 
         currentMediaMetadata.distinctUntilChangedBy { it?.id }.collectLatest(scope) { mediaMetadata ->
+            if (::player.isInitialized) {
+                updateWidgetUI(player.isPlaying)
+            }
             if (mediaMetadata != null && database
                     .lyrics(mediaMetadata.id)
                     .first() == null
@@ -3038,9 +3048,7 @@ class MusicService :
                 discordIntentionalDisconnect = false
                 screenOffHandler.removeCallbacks(screenOffTimeout)
                 screenOffHandler.removeCallbacks(pauseTimeout)
-                startWidgetUpdates()
             } else {
-                stopWidgetUpdates()
                 if (isScreenOff) {
                     screenOffHandler.removeCallbacks(screenOffTimeout)
                     screenOffHandler.postDelayed(screenOffTimeout, 600_000)
@@ -5159,6 +5167,7 @@ class MusicService :
 
     override fun onDestroy() {
         isRunning = false
+        widgetManager.resetToIdleAsync()
         preCacheJob?.cancel()
 
         if (!::player.isInitialized) {
@@ -5301,90 +5310,234 @@ class MusicService :
             }
 
             MusicWidgetReceiver.ACTION_PLAY_PAUSE -> {
-                if (playerInitialized.value) {
-                    if (player.isPlaying) player.pause() else player.play()
-                    updateWidgetUI(player.isPlaying)
-                }
-            }
-
-            MusicWidgetReceiver.ACTION_LIKE -> {
-                if (playerInitialized.value) toggleLike()
+                handleWidgetPlayPause()
             }
 
             MusicWidgetReceiver.ACTION_NEXT -> {
-                if (playerInitialized.value) {
-                    player.seekToNext()
-                    updateWidgetUI(player.isPlaying)
-                }
+                handleWidgetNext()
             }
 
             MusicWidgetReceiver.ACTION_PREVIOUS -> {
-                if (playerInitialized.value) {
-                    player.seekToPrevious()
+                handleWidgetPrevious()
+            }
+
+            MusicWidgetReceiver.ACTION_UPDATE_WIDGET -> {
+                if (::player.isInitialized) {
                     updateWidgetUI(player.isPlaying)
                 }
             }
 
-            MusicWidgetReceiver.ACTION_UPDATE_WIDGET,
-            PlaylistWidgetReceiver.ACTION_UPDATE_WIDGET -> {
-                updateWidgetUI(player.isPlaying)
-            }
-
-            PlaylistWidgetReceiver.ACTION_PLAY_TARGET -> {
-                handlePlaylistWidgetPlay(intent)
+            MusicWidgetReceiver.ACTION_PLAY_TARGET -> {
+                handleWidgetTargetPlay(intent)
             }
         }
 
         return super.onStartCommand(intent, flags, startId)
     }
 
-
-    private fun handlePlaylistWidgetPlay(intent: Intent) {
+    private fun handleWidgetPlayPause() {
         scope.launch {
+            playerInitialized.first { it }
+            if (player.mediaItemCount == 0 && dataStore.get(PersistentQueueKey, true)) {
+                delay(250)
+            }
+            if (player.mediaItemCount > 0) {
+                val targetPlay = !player.isPlaying
+                if (targetPlay) {
+                    if (player.playbackState == STATE_IDLE) {
+                        player.prepare()
+                    }
+                    player.play()
+                } else {
+                    player.pause()
+                }
+                updateWidgetUI(targetPlay)
+                return@launch
+            }
+
+            val fallbackQueue = withContext(Dispatchers.IO) { buildFallbackWidgetQueue() }
+            if (fallbackQueue != null) {
+                playQueue(fallbackQueue, playWhenReady = true)
+                updateWidgetUI(true)
+            } else {
+                openMainActivityFromWidget()
+            }
+        }
+    }
+
+    private fun handleWidgetNext() {
+        scope.launch {
+            playerInitialized.first { it }
+            if (player.mediaItemCount == 0 && dataStore.get(PersistentQueueKey, true)) {
+                delay(250)
+            }
+            if (player.mediaItemCount > 0) {
+                player.seekToNext()
+                if (player.playbackState == STATE_IDLE) {
+                    player.prepare()
+                }
+                updateWidgetUI(player.playWhenReady || player.isPlaying)
+            } else {
+                openMainActivityFromWidget()
+            }
+        }
+    }
+
+    private fun handleWidgetPrevious() {
+        scope.launch {
+            playerInitialized.first { it }
+            if (player.mediaItemCount == 0 && dataStore.get(PersistentQueueKey, true)) {
+                delay(250)
+            }
+            if (player.mediaItemCount > 0) {
+                player.seekToPrevious()
+                if (player.playbackState == STATE_IDLE) {
+                    player.prepare()
+                }
+                updateWidgetUI(player.playWhenReady || player.isPlaying)
+            } else {
+                openMainActivityFromWidget()
+            }
+        }
+    }
+
+    private fun openMainActivityFromWidget() {
+        val activityIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        try {
+            startActivity(activityIntent)
+        } catch (t: Throwable) {
+            Timber.tag(TAG).e(t, "Failed to open MainActivity from widget")
+        }
+    }
+
+    private suspend fun buildFallbackWidgetQueue(): Queue? {
+        if (SpotifyTokenManager.ensureAuthenticated()) {
+            val liked = runCatching { Spotify.likedSongs(limit = 1).getOrNull() }.getOrNull()
+            if ((liked?.total ?: 0) > 0) {
+                return SpotifyLikedSongsQueue(
+                    mapper = SpotifyYouTubeMapper(database),
+                    title = getString(R.string.liked_songs_title),
+                )
+            }
+        }
+        val localLiked = database.likedSongsByCreateDateAsc().first()
+        if (localLiked.isNotEmpty()) {
+            return ListQueue(
+                title = getString(R.string.liked_songs_title),
+                items = localLiked.map { it.toMediaItem() },
+                route = "auto_playlist/liked",
+            )
+        }
+        val topSongs = database.mostPlayedSongs(LocalDateTime.of(1970, 1, 1, 0, 0), limit = 50).first()
+        if (topSongs.isNotEmpty()) {
+            return ListQueue(
+                title = getString(R.string.my_top),
+                items = topSongs.map { it.toMediaItem() },
+                route = "top_playlist/50",
+            )
+        }
+        return null
+    }
+
+    private fun handleWidgetTargetPlay(intent: Intent) {
+        scope.launch {
+            playerInitialized.first { it }
             try {
                 val queue = withContext(Dispatchers.IO) {
-                    buildPlaylistWidgetQueue(intent)
+                    buildWidgetTargetQueue(intent)
                 }
                 if (queue == null) {
-                    openPlaylistWidgetTarget(intent)
+                    openWidgetTarget(intent)
                     return@launch
                 }
                 playQueue(queue, playWhenReady = true)
                 updateWidgetUI(true)
             } catch (t: Throwable) {
-                Timber.tag(TAG).e(t, "Failed to start playlist widget target")
-                openPlaylistWidgetTarget(intent)
+                Timber.tag(TAG).e(t, "Failed to start widget target")
+                openWidgetTarget(intent)
             }
         }
     }
 
-    private fun openPlaylistWidgetTarget(source: Intent) {
+    private fun openWidgetTarget(source: Intent) {
         val activityIntent = Intent(this, MainActivity::class.java).apply {
             action = MainActivity.ACTION_OPEN_WIDGET_TARGET
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(
                 MainActivity.EXTRA_WIDGET_TARGET_TYPE,
-                source.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TYPE),
+                source.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_TYPE),
             )
             putExtra(
                 MainActivity.EXTRA_WIDGET_TARGET_ID,
-                source.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_ID),
+                source.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_ID),
+            )
+            putExtra(
+                MainActivity.EXTRA_WIDGET_TARGET_TITLE,
+                source.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_TITLE),
             )
         }
         try {
             startActivity(activityIntent)
         } catch (t: Throwable) {
-            Timber.tag(TAG).e(t, "Failed to open playlist widget target")
+            Timber.tag(TAG).e(t, "Failed to open widget target")
         }
     }
 
-    private suspend fun buildPlaylistWidgetQueue(intent: Intent): Queue? {
-        val targetType = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TYPE) ?: return null
-        val targetId = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_ID).orEmpty()
-        val targetTitle = intent.getStringExtra(PlaylistWidgetReceiver.EXTRA_TARGET_TITLE)
+    private suspend fun buildSpotifyAlbumWidgetQueue(
+        albumId: String,
+        fallbackTitle: String?,
+    ): Queue? {
+        if (albumId.isBlank() || !SpotifyTokenManager.ensureAuthenticated()) return null
+        val album = Spotify.album(albumId).getOrNull() ?: return null
+        val tracks = album.tracks?.items?.filter { !it.isLocal && it.id.isNotEmpty() }.orEmpty()
+        if (tracks.isEmpty()) return null
+        return SpotifyPlaylistQueue(
+            playlistId = "album_$albumId",
+            initialTracks = tracks,
+            startIndex = 0,
+            mapper = SpotifyYouTubeMapper(database),
+            title = fallbackTitle ?: album.name,
+        )
+    }
+
+    private suspend fun buildWidgetTargetQueue(intent: Intent): Queue? {
+        val targetType = intent.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_TYPE) ?: return null
+        val targetId = intent.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_ID).orEmpty()
+        val targetTitle = intent.getStringExtra(MusicWidgetReceiver.EXTRA_TARGET_TITLE)
 
         return when (targetType) {
-            PlaylistWidgetReceiver.TARGET_TYPE_LOCAL -> {
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_LIKED -> {
+                if (SpotifyTokenManager.ensureAuthenticated()) {
+                    SpotifyLikedSongsQueue(
+                        mapper = SpotifyYouTubeMapper(database),
+                        title = targetTitle ?: getString(R.string.liked_songs_title),
+                    )
+                } else {
+                    val songs = database.likedSongsByCreateDateAsc().first()
+                    if (songs.isEmpty()) null else ListQueue(
+                        title = getString(R.string.liked_songs_title),
+                        items = songs.map { it.toMediaItem() },
+                        route = "auto_playlist/liked",
+                    )
+                }
+            }
+
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_PLAYLIST -> {
+                if (targetId.isBlank() || !SpotifyTokenManager.ensureAuthenticated()) return null
+                SpotifyPlaylistQueue(
+                    playlistId = targetId,
+                    mapper = SpotifyYouTubeMapper(database),
+                    title = targetTitle,
+                )
+            }
+
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_ALBUM -> {
+                buildSpotifyAlbumWidgetQueue(targetId, targetTitle)
+            }
+
+            MusicWidgetReceiver.TARGET_TYPE_LOCAL -> {
                 if (targetId.isBlank()) return null
                 val songs = database.playlistSongs(targetId).first()
                 if (songs.isEmpty()) return null
@@ -5392,10 +5545,11 @@ class MusicService :
                 ListQueue(
                     title = playlistName,
                     items = songs.map { it.song.toMediaItem() },
+                    route = "local_playlist/$targetId",
                 )
             }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_ONLINE -> {
+            MusicWidgetReceiver.TARGET_TYPE_ONLINE -> {
                 if (targetId.isBlank()) return null
                 val cachedPlaylist = database.playlistByBrowseId(targetId).first()
                 val cachedSongs = cachedPlaylist?.let { database.playlistSongs(it.playlist.id).first() }.orEmpty()
@@ -5403,6 +5557,7 @@ class MusicService :
                     ListQueue(
                         title = cachedPlaylist?.playlist?.name ?: targetTitle,
                         items = cachedSongs.map { it.song.toMediaItem() },
+                        route = "online_playlist/$targetId",
                     )
                 } else {
                     YouTubePlaylistQueue(
@@ -5412,32 +5567,137 @@ class MusicService :
                 }
             }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_LIKED -> {
+            MusicWidgetReceiver.TARGET_TYPE_LIKED -> {
                 val songs = database.likedSongsByCreateDateAsc().first()
                 if (songs.isEmpty()) return null
                 ListQueue(
-                    title = getString(R.string.liked_songs),
+                    title = getString(R.string.liked_songs_title),
                     items = songs.map { it.toMediaItem() },
+                    route = "auto_playlist/liked",
                 )
             }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_DOWNLOADED -> {
+            MusicWidgetReceiver.TARGET_TYPE_DOWNLOADED -> {
                 val songs = database.downloadedSongsByCreateDateAsc().first()
                 if (songs.isEmpty()) return null
                 ListQueue(
                     title = getString(R.string.downloaded_songs),
                     items = songs.map { it.toMediaItem() },
+                    route = "auto_playlist/downloaded",
                 )
             }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_TOP -> {
+            MusicWidgetReceiver.TARGET_TYPE_TOP -> {
                 val limit = targetId.toIntOrNull() ?: 50
                 val songs = database.mostPlayedSongs(LocalDateTime.of(1970, 1, 1, 0, 0), limit = limit).first()
                 if (songs.isEmpty()) return null
                 ListQueue(
                     title = getString(R.string.my_top),
                     items = songs.map { it.toMediaItem() },
+                    route = "top_playlist/$limit",
                 )
+            }
+
+            MusicWidgetReceiver.TARGET_TYPE_ALBUM -> {
+                if (targetId.isBlank()) return null
+                if (targetId.startsWith("spotify:")) {
+                    return buildSpotifyAlbumWidgetQueue(targetId.removePrefix("spotify:"), targetTitle)
+                }
+                val albumWithSongs = database.albumWithSongs(targetId).first()
+                if (albumWithSongs != null && albumWithSongs.songs.isNotEmpty()) {
+                    ListQueue(
+                        title = albumWithSongs.album.title,
+                        items = albumWithSongs.songs.map { it.toMediaItem() },
+                        route = "album/$targetId",
+                    )
+                } else {
+                    YouTubeAlbumRadio(targetId)
+                }
+            }
+
+            MusicWidgetReceiver.TARGET_TYPE_ARTIST -> {
+                if (targetId.isBlank()) return null
+                val isYouTubeId =
+                    targetId.startsWith("UC") || targetId.startsWith("FEmusic_library_privately_owned_artist")
+                if (isYouTubeId) {
+                    val dbSongs = database.artistSongsByCreateDateAsc(targetId).first()
+                    if (dbSongs.isNotEmpty()) {
+                        return ListQueue(
+                            title = targetTitle,
+                            items = dbSongs.map { it.toMediaItem() },
+                            route = "artist/$targetId",
+                        )
+                    }
+                    val artistPage = YouTube.artist(targetId).getOrNull()
+                    val pageSongs = artistPage?.sections?.flatMap { it.items }?.filterIsInstance<SongItem>().orEmpty()
+                    if (pageSongs.isNotEmpty()) {
+                        return ListQueue(
+                            title = targetTitle ?: artistPage?.artist?.title,
+                            items = pageSongs.map { it.toMediaItem() },
+                            route = "artist/$targetId",
+                        )
+                    }
+                    val endpoint = artistPage?.artist?.playEndpoint ?: artistPage?.artist?.shuffleEndpoint
+                    if (endpoint != null) {
+                        return YouTubeQueue(endpoint = endpoint)
+                    }
+                    return null
+                }
+
+                if (targetId.startsWith("LA")) {
+                    val dbSongs = database.artistSongsByCreateDateAsc(targetId).first()
+                    return if (dbSongs.isEmpty()) null else ListQueue(
+                        title = targetTitle,
+                        items = dbSongs.map { it.toMediaItem() },
+                        route = "artist/$targetId",
+                    )
+                }
+
+                if (SpotifyTokenManager.ensureAuthenticated()) {
+                    val topTracks = Spotify.artistTopTracks(targetId).getOrNull()
+                        ?.tracks
+                        ?.filter { !it.isLocal && it.id.isNotEmpty() }
+                        .orEmpty()
+                    if (topTracks.isNotEmpty()) {
+                        val mapper = SpotifyYouTubeMapper(database)
+                        val resolvedItems = coroutineScope {
+                            topTracks.take(15).map { track ->
+                                async { mapper.resolveToMediaItem(track) }
+                            }.awaitAll().filterNotNull()
+                        }
+                        if (resolvedItems.isNotEmpty()) {
+                            return ListQueue(
+                                title = targetTitle,
+                                items = resolvedItems,
+                            )
+                        }
+                    }
+                }
+
+                val dbArtist = database.artistBySpotifyId(targetId)
+                    ?: targetTitle?.let { database.artistByName(it) }
+                if (dbArtist != null) {
+                    val dbSongs = database.artistSongsByCreateDateAsc(dbArtist.id).first()
+                    if (dbSongs.isNotEmpty()) {
+                        return ListQueue(
+                            title = targetTitle ?: dbArtist.name,
+                            items = dbSongs.map { it.toMediaItem() },
+                            route = "artist/${dbArtist.id}",
+                        )
+                    }
+                    if (dbArtist.isYouTubeArtist) {
+                        val artistPage = YouTube.artist(dbArtist.id).getOrNull()
+                        val pageSongs = artistPage?.sections?.flatMap { it.items }?.filterIsInstance<SongItem>().orEmpty()
+                        if (pageSongs.isNotEmpty()) {
+                            return ListQueue(
+                                title = targetTitle ?: dbArtist.name,
+                                items = pageSongs.map { it.toMediaItem() },
+                                route = "artist/${dbArtist.id}",
+                            )
+                        }
+                    }
+                }
+                null
             }
 
             else -> null
@@ -5568,18 +5828,18 @@ class MusicService :
             error.javaClass.name == ForegroundServiceStartNotAllowedException::class.java.name
 
     /**
-     * Updates all app widgets with current playback state
+     * Updates the adjustable home-screen widget with current playback state.
      */
     private val widgetUpdateLock = Any()
     private var widgetUpdateInFlight = false
-    private var pendingWidgetUpdate: Pair<Boolean, Boolean?>? = null
+    private var pendingWidgetIsPlaying: Boolean? = null
 
     private fun updateWidgetUI(
         isPlaying: Boolean,
-        isLiked: Boolean? = currentSong.value?.song?.let { if (it.isEpisode) it.inLibrary != null else it.liked }
+        @Suppress("UNUSED_PARAMETER") isLiked: Boolean? = null,
     ) {
         synchronized(widgetUpdateLock) {
-            pendingWidgetUpdate = isPlaying to isLiked
+            pendingWidgetIsPlaying = isPlaying
             if (widgetUpdateInFlight) return
             widgetUpdateInFlight = true
         }
@@ -5588,69 +5848,43 @@ class MusicService :
             try {
                 while (true) {
                     // Claiming the queued update and releasing the in-flight slot have to happen in
-                    // the same critical section. Previously the consumer saw an empty queue, left
-                    // the loop, and only then cleared the flag: a caller landing in that window set
-                    // pendingWidgetUpdate, saw the flag still set, and returned without scheduling
-                    // anyone — so its render was dropped and the widget kept the old song.
-                    val (playing, isLikedRequested) = synchronized(widgetUpdateLock) {
-                        val queued = pendingWidgetUpdate
-                        if (queued == null) widgetUpdateInFlight = false else pendingWidgetUpdate = null
+                    // the same critical section.
+                    val playing = synchronized(widgetUpdateLock) {
+                        val queued = pendingWidgetIsPlaying
+                        if (queued == null) widgetUpdateInFlight = false else pendingWidgetIsPlaying = null
                         queued
                     } ?: break
 
                     val songData = currentSong.value
                     val song = songData?.song
-                    val songTitle = song?.title ?: getString(R.string.no_song_playing)
-                    val artistName = songData?.artists?.joinToArtistString(getArtistSeparator(this@MusicService)) { it.name } ?: getString(R.string.tap_to_open)
-                    val resolvedIsLiked = isLikedRequested == true
+                    val metadata = currentMediaMetadata.value ?: if (::player.isInitialized) player.currentMetadata else null
+                    val hasActiveMedia = song != null || metadata != null
+                    val separator = getArtistSeparator(this@MusicService)
+
+                    val songTitle = song?.title
+                        ?: metadata?.title?.takeIf { it.isNotBlank() }
+                        ?: getString(R.string.no_song_playing)
+                    val artistName =
+                        songData?.artists?.filter { it.name.isNotBlank() }?.takeIf { it.isNotEmpty() }
+                            ?.joinToArtistString(separator) { it.name }
+                            ?: metadata?.artists?.filter { it.name.isNotBlank() }?.takeIf { it.isNotEmpty() }
+                                ?.joinToArtistString(separator) { it.name }
+                            ?: getString(R.string.tap_to_open)
+                    val artworkUri = song?.thumbnailUrl ?: metadata?.thumbnailUrl
 
                     widgetManager.updateWidgets(
                         title = songTitle,
                         artist = artistName,
-                        artworkUri = song?.thumbnailUrl,
+                        artworkUri = artworkUri,
                         isPlaying = playing,
-                        isLiked = resolvedIsLiked,
-                        duration = if (player.duration != C.TIME_UNSET) player.duration else 0,
-                        currentPosition = player.currentPosition,
+                        hasActiveMedia = hasActiveMedia,
                     )
                 }
             } catch (e: Exception) {
-                // Normal exit already released the slot under the lock; do it here too so a failed
-                // render doesn't wedge the consumer, but never unconditionally in a `finally`,
-                // which would hand the slot away while a successor coroutine holds it.
                 synchronized(widgetUpdateLock) { widgetUpdateInFlight = false }
             }
         }
     }
-
-
-    private var widgetUpdateJob: Job? = null
-
-    private fun startWidgetUpdates() {
-        widgetUpdateJob?.cancel()
-        widgetUpdateJob =
-            scope.launch {
-                while (isActive) {
-                    if (player.isPlaying) {
-                        updateWidgetUI(true)
-                    }
-                    delay(WIDGET_REFRESH_MS)
-                }
-            }
-    }
-
-    private fun stopWidgetUpdates() {
-        widgetUpdateJob?.cancel()
-        widgetUpdateJob = null
-    }
-
-    /**
-     * Widget refresh cadence while playing. The widget shows a coarse progress bar, so
-     * 1s granularity is indistinguishable from the previous 200ms — which cost five
-     * AppWidgetManager binder round-trips per second (plus a full bitmap re-render)
-     * even when no widget was on the home screen.
-     */
-    private val WIDGET_REFRESH_MS = 1_000L
 
     private fun shareSong() {
         val songData = currentSong.value

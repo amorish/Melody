@@ -32,6 +32,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,6 +44,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -55,6 +57,8 @@ import com.metrolist.music.BuildConfig
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.R
 import com.metrolist.music.constants.EnableLastFMScrobblingKey
+import com.metrolist.music.constants.LastFMApiKeyKey
+import com.metrolist.music.constants.LastFMSecretKey
 import com.metrolist.music.constants.LastFMSessionKey
 import com.metrolist.music.constants.LastFMUseNowPlaying
 import com.metrolist.music.constants.LastFMUseSendLikes
@@ -72,6 +76,7 @@ import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.utils.reportException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -80,9 +85,26 @@ fun LastFMSettings(
     navController: NavController
 ) {
     val coroutineScope = rememberCoroutineScope()
+    val uriHandler = LocalUriHandler.current
 
     var lastfmUsername by rememberPreference(LastFMUsernameKey, "")
     var lastfmSession by rememberPreference(LastFMSessionKey, "")
+    var customApiKey by rememberPreference(LastFMApiKeyKey, "")
+    var customSecret by rememberPreference(LastFMSecretKey, "")
+
+    val hasBuiltInCredentials = remember {
+        BuildConfig.LASTFM_API_KEY.isNotBlank() && BuildConfig.LASTFM_SECRET.isNotBlank()
+    }
+    val effectiveApiKey = remember(customApiKey) {
+        customApiKey.trim().ifBlank { BuildConfig.LASTFM_API_KEY }
+    }
+    val effectiveSecret = remember(customSecret) {
+        customSecret.trim().ifBlank { BuildConfig.LASTFM_SECRET }
+    }
+
+    LaunchedEffect(effectiveApiKey, effectiveSecret) {
+        LastFM.initialize(effectiveApiKey, effectiveSecret)
+    }
 
     val isLoggedIn =
         remember(lastfmSession) {
@@ -120,13 +142,109 @@ fun LastFMSettings(
     )
 
     var showLoginDialog by rememberSaveable { mutableStateOf(false) }
+    var showApiCredentialsDialog by rememberSaveable { mutableStateOf(false) }
     var isLoggingIn by rememberSaveable { mutableStateOf(false) }
     var loginError by rememberSaveable { mutableStateOf<String?>(null) }
-    val lastFmApiCredentialsMissingError = stringResource(R.string.lastfm_api_credentials_missing)
+    val usernamePasswordRequiredError = stringResource(R.string.lastfm_username_password_required)
+    val apiCredentialsRequiredError = stringResource(R.string.lastfm_api_credentials_required)
+
+    if (showApiCredentialsDialog) {
+        var tempApiKey by rememberSaveable(customApiKey) { mutableStateOf(customApiKey) }
+        var tempSecret by rememberSaveable(customSecret) { mutableStateOf(customSecret) }
+        var credentialsError by rememberSaveable { mutableStateOf<String?>(null) }
+
+        AlertDialog(
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+            onDismissRequest = {
+                showApiCredentialsDialog = false
+                credentialsError = null
+            },
+            title = { Text(stringResource(R.string.lastfm_api_credentials)) },
+            text = {
+                Column(
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    LastFmApiCredentialsFields(
+                        apiKey = tempApiKey,
+                        onApiKeyChange = {
+                            tempApiKey = it
+                            credentialsError = null
+                        },
+                        secret = tempSecret,
+                        onSecretChange = {
+                            tempSecret = it
+                            credentialsError = null
+                        },
+                        enabled = true,
+                        onOpenCreateApiPage = { uriHandler.openUri("https://www.last.fm/api/account/create") },
+                    )
+                    credentialsError?.let { error ->
+                        Text(
+                            text = error,
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+            },
+            confirmButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    if (customApiKey.isNotBlank() || customSecret.isNotBlank()) {
+                        TextButton(
+                            onClick = {
+                                customApiKey = ""
+                                customSecret = ""
+                                LastFM.initialize(BuildConfig.LASTFM_API_KEY, BuildConfig.LASTFM_SECRET)
+                                showApiCredentialsDialog = false
+                                credentialsError = null
+                            },
+                        ) {
+                            Text(stringResource(R.string.reset))
+                        }
+                    }
+                    TextButton(
+                        onClick = {
+                            val trimmedKey = tempApiKey.trim()
+                            val trimmedSecret = tempSecret.trim()
+                            if ((trimmedKey.isNotEmpty() && trimmedSecret.isEmpty()) ||
+                                (trimmedKey.isEmpty() && trimmedSecret.isNotEmpty())
+                            ) {
+                                credentialsError = apiCredentialsRequiredError
+                                return@TextButton
+                            }
+                            customApiKey = trimmedKey
+                            customSecret = trimmedSecret
+                            LastFM.initialize(
+                                apiKey = trimmedKey.ifBlank { BuildConfig.LASTFM_API_KEY },
+                                secret = trimmedSecret.ifBlank { BuildConfig.LASTFM_SECRET },
+                            )
+                            showApiCredentialsDialog = false
+                            credentialsError = null
+                        },
+                    ) {
+                        Text(stringResource(R.string.save))
+                    }
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showApiCredentialsDialog = false
+                        credentialsError = null
+                    },
+                ) {
+                    Text(stringResource(R.string.cancel))
+                }
+            },
+        )
+    }
 
     if (showLoginDialog) {
         var tempUsername by rememberSaveable { mutableStateOf("") }
         var tempPassword by rememberSaveable { mutableStateOf("") }
+        var tempApiKey by rememberSaveable(customApiKey) { mutableStateOf(customApiKey) }
+        var tempSecret by rememberSaveable(customSecret) { mutableStateOf(customSecret) }
 
         AlertDialog(
             properties = DialogProperties(usePlatformDefaultWidth = false),
@@ -166,6 +284,23 @@ fun LastFMSettings(
                         enabled = !isLoggingIn,
                     )
 
+                    if (!hasBuiltInCredentials) {
+                        LastFmApiCredentialsFields(
+                            apiKey = tempApiKey,
+                            onApiKeyChange = {
+                                tempApiKey = it
+                                loginError = null
+                            },
+                            secret = tempSecret,
+                            onSecretChange = {
+                                tempSecret = it
+                                loginError = null
+                            },
+                            enabled = !isLoggingIn,
+                            onOpenCreateApiPage = { uriHandler.openUri("https://www.last.fm/api/account/create") },
+                        )
+                    }
+
                     // Show error message if login failed
                     loginError?.let { error ->
                         Text(
@@ -198,35 +333,45 @@ fun LastFMSettings(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        if (tempUsername.isBlank() || tempPassword.isBlank()) {
-                            loginError = "Please enter both username and password"
+                        val trimmedUsername = tempUsername.trim()
+                        if (trimmedUsername.isBlank() || tempPassword.isBlank()) {
+                            loginError = usernamePasswordRequiredError
                             return@TextButton
                         }
-                        if (BuildConfig.LASTFM_API_KEY.isBlank() || BuildConfig.LASTFM_SECRET.isBlank()) {
-                            loginError = lastFmApiCredentialsMissingError
+                        val trimmedCustomKey = tempApiKey.trim()
+                        val trimmedCustomSecret = tempSecret.trim()
+                        val submitApiKey = trimmedCustomKey.ifBlank { BuildConfig.LASTFM_API_KEY }
+                        val submitSecret = trimmedCustomSecret.ifBlank { BuildConfig.LASTFM_SECRET }
+                        if (submitApiKey.isBlank() || submitSecret.isBlank()) {
+                            loginError = apiCredentialsRequiredError
                             return@TextButton
                         }
+
+                        if (trimmedCustomKey.isNotEmpty() && trimmedCustomSecret.isNotEmpty()) {
+                            customApiKey = trimmedCustomKey
+                            customSecret = trimmedCustomSecret
+                        }
+                        LastFM.initialize(submitApiKey, submitSecret)
 
                         isLoggingIn = true
                         loginError = null
 
                         coroutineScope.launch(Dispatchers.IO) {
                             try {
-                                LastFM.getMobileSession(tempUsername, tempPassword)
+                                LastFM.getMobileSession(trimmedUsername, tempPassword)
                                     .onSuccess { auth ->
                                         lastfmUsername = auth.session.name
                                         lastfmSession = auth.session.key
                                         LastFM.sessionKey = auth.session.key
 
-                                        // Switch back to main thread to update UI
-                                        coroutineScope.launch(Dispatchers.Main) {
+                                        withContext(Dispatchers.Main) {
                                             isLoggingIn = false
                                             showLoginDialog = false
                                             loginError = null
                                         }
                                     }
                                     .onFailure { exception ->
-                                        coroutineScope.launch(Dispatchers.Main) {
+                                        withContext(Dispatchers.Main) {
                                             isLoggingIn = false
                                             loginError = when (exception) {
                                                 is LastFM.LastFmException -> {
@@ -247,7 +392,7 @@ fun LastFMSettings(
                                         reportException(exception)
                                     }
                             } catch (e: Exception) {
-                                coroutineScope.launch(Dispatchers.Main) {
+                                withContext(Dispatchers.Main) {
                                     isLoggingIn = false
                                     loginError = "Unexpected error occurred"
                                 }
@@ -321,6 +466,23 @@ fun LastFMSettings(
                     },
                     icon = painterResource(R.drawable.music_note)
                 ),
+                Material3SettingsItem(
+                    title = { Text(stringResource(R.string.lastfm_api_credentials)) },
+                    description = {
+                        Text(
+                            when {
+                                customApiKey.isNotBlank() && customSecret.isNotBlank() ->
+                                    stringResource(R.string.lastfm_custom_credentials_configured)
+                                hasBuiltInCredentials ->
+                                    stringResource(R.string.lastfm_builtin_credentials_configured)
+                                else ->
+                                    stringResource(R.string.lastfm_credentials_not_configured)
+                            }
+                        )
+                    },
+                    onClick = { showApiCredentialsDialog = true },
+                    icon = painterResource(R.drawable.key)
+                ),
             )
         )
 
@@ -355,7 +517,7 @@ fun LastFMSettings(
                 ),
                 Material3SettingsItem(
                     title = { Text(stringResource(R.string.last_fm_send_likes)) },
-                    description = { stringResource(R.string.last_fm_send_likes_description) },
+                    description = { Text(stringResource(R.string.last_fm_send_likes_description)) },
                     trailingContent = {
                         Switch(
                             checked = useSendLikes,
@@ -604,5 +766,43 @@ fun LastFMSettings(
                 )
             }
         }
+    )
+}
+
+@Composable
+private fun LastFmApiCredentialsFields(
+    apiKey: String,
+    onApiKeyChange: (String) -> Unit,
+    secret: String,
+    onSecretChange: (String) -> Unit,
+    enabled: Boolean,
+    onOpenCreateApiPage: () -> Unit,
+) {
+    Text(
+        text = stringResource(R.string.lastfm_api_credentials_hint),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    TextButton(
+        onClick = onOpenCreateApiPage,
+        enabled = enabled,
+    ) {
+        Text(stringResource(R.string.lastfm_get_api_key))
+    }
+    OutlinedTextField(
+        value = apiKey,
+        onValueChange = onApiKeyChange,
+        label = { Text(stringResource(R.string.lastfm_api_key)) },
+        singleLine = true,
+        enabled = enabled,
+    )
+    OutlinedTextField(
+        value = secret,
+        onValueChange = onSecretChange,
+        label = { Text(stringResource(R.string.lastfm_api_secret)) },
+        singleLine = true,
+        visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        enabled = enabled,
     )
 }

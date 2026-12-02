@@ -93,10 +93,10 @@ import com.metrolist.music.db.entities.SearchHistory
 import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.HideOnScrollFAB
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
-import com.metrolist.music.ui.component.shimmer.TextPlaceholder
 import com.metrolist.music.ui.screens.MoodAndGenresButtonHeight
 import com.metrolist.music.ui.screens.SpotifyCategoryCard
 import com.metrolist.music.ui.screens.SpotifyCategoryColors
+import com.metrolist.music.ui.screens.navigateToCategory
 import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.music.utils.rememberEnumPreference
@@ -125,8 +125,9 @@ fun SearchScreen(
     val browseListState = rememberLazyListState()
     var isHandlingScrollToTop by remember { mutableStateOf(false) }
 
-    val moodAndGenresList by moodsViewModel.moodAndGenres.collectAsStateWithLifecycle()
+    val browseSections by moodsViewModel.browseSections.collectAsStateWithLifecycle()
     val categoryThumbnails by moodsViewModel.categoryThumbnails.collectAsStateWithLifecycle()
+    val isSpotifyBrowse by moodsViewModel.isSpotifyBrowse.collectAsStateWithLifecycle()
     val configuration = LocalConfiguration.current
     val columns = if (configuration.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
@@ -336,7 +337,9 @@ fun SearchScreen(
                 item(key = "quick_discover_row") {
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         SpotifyCategoryCard(
-                            title = stringResource(R.string.new_release_albums),
+                            title = stringResource(
+                                if (isSpotifyBrowse) R.string.spotify_new_releases else R.string.new_release_albums,
+                            ),
                             color = SpotifyCategoryColors[0],
                             thumbnailUrl = categoryThumbnails["new_release"],
                             onClick = { navController.navigate("new_release") },
@@ -352,18 +355,21 @@ fun SearchScreen(
                     }
                 }
 
-                val allCategories = moodAndGenresList?.flatMap { it.items }.orEmpty()
-                if (allCategories.isEmpty()) {
+                val sections = browseSections
+                val allCategories = sections?.flatMap { it.items }.orEmpty()
+                if (sections == null) {
                     item(key = "browse_shimmer") {
                         ShimmerHost {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 repeat(4) {
                                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                                         repeat(columns) {
-                                            TextPlaceholder(
-                                                height = MoodAndGenresButtonHeight,
-                                                shape = RoundedCornerShape(6.dp),
-                                                modifier = Modifier.weight(1f),
+                                            Box(
+                                                modifier = Modifier
+                                                    .weight(1f)
+                                                    .height(MoodAndGenresButtonHeight)
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .background(MaterialTheme.colorScheme.onSurface),
                                             )
                                         }
                                     }
@@ -371,7 +377,7 @@ fun SearchScreen(
                             }
                         }
                     }
-                } else {
+                } else if (allCategories.isNotEmpty()) {
                     val categoryRows = allCategories.chunked(columns)
                     items(
                         items = categoryRows.withIndex().toList(),
@@ -382,19 +388,43 @@ fun SearchScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                             rowItems.forEachIndexed { colIndex, category ->
                                 val colorIdx = (rowIndex * columns + colIndex + 2) % SpotifyCategoryColors.size
+                                val cardColor = category.colorHex?.let { Color(it) } ?: SpotifyCategoryColors[colorIdx]
                                 SpotifyCategoryCard(
                                     title = category.title,
-                                    color = SpotifyCategoryColors[colorIdx],
-                                    thumbnailUrl = categoryThumbnails[MoodAndGenresViewModel.categoryKey(category.endpoint)],
-                                    onClick = {
-                                        navController.navigate("youtube_browse/${category.endpoint.browseId}?params=${category.endpoint.params}")
-                                    },
+                                    color = cardColor,
+                                    thumbnailUrl = categoryThumbnails[category.key] ?: category.thumbnailUrl,
+                                    onClick = { navController.navigateToCategory(category.destination) },
                                     modifier = Modifier.weight(1f),
                                 )
                             }
                             repeat(columns - rowItems.size) {
                                 Spacer(Modifier.weight(1f))
                             }
+                        }
+                    }
+                } else {
+                    item(key = "browse_empty_retry") {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(SpotifyColors.SurfaceCard)
+                                .clickable { moodsViewModel.reload() }
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_results_found),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = SpotifyColors.TextSecondary,
+                            )
+                            Text(
+                                text = stringResource(R.string.retry),
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = SpotifyColors.Green,
+                            )
                         }
                     }
                 }

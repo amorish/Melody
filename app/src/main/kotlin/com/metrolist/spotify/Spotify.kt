@@ -2,6 +2,7 @@ package com.metrolist.spotify
 
 import com.metrolist.spotify.models.SpotifyAlbum
 import com.metrolist.spotify.models.SpotifyArtist
+import com.metrolist.spotify.models.SpotifyCategory
 import com.metrolist.spotify.models.SpotifyImage
 import com.metrolist.spotify.models.SpotifyPaging
 import com.metrolist.spotify.models.SpotifyPlaylist
@@ -19,16 +20,19 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.okhttp.OkHttp
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.plugins.defaultRequest
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.get
 import io.ktor.client.request.header
 import io.ktor.client.request.parameter
 import io.ktor.client.request.post
 import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.serialization.kotlinx.json.json
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -37,13 +41,14 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.decodeFromJsonElement
 import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
 
 /**
  * Spotify API client that uses the internal GraphQL API (api-partner.spotify.com)
@@ -296,11 +301,11 @@ object Spotify {
 
     // ── REST core (fallback for endpoints without GQL equivalent) ────────
 
-    private suspend inline fun <reified T> authenticatedGet(
+    private suspend fun authenticatedGetRaw(
         endpoint: String,
         failFastOn429: Boolean = false,
-        crossinline block: io.ktor.client.request.HttpRequestBuilder.() -> Unit = {},
-    ): T {
+        block: HttpRequestBuilder.() -> Unit = {},
+    ): HttpResponse {
         val token =
             accessToken ?: throw SpotifyException(401, "Not authenticated").also {
                 log("E", "REST $endpoint — no token")
@@ -342,10 +347,51 @@ object Spotify {
                 log("E", "REST $endpoint FAILED: ${response.status.value} — ${bodyText.take(200)}")
                 throw SpotifyException(response.status.value, "Spotify API error ${response.status.value}: $bodyText")
             }
-            return response.body()
+            return response
         }
 
         throw SpotifyException(429, "Rate limited after $maxRetries retries")
+    }
+
+    private suspend inline fun <reified T> authenticatedGet(
+        endpoint: String,
+        failFastOn429: Boolean = false,
+        crossinline block: HttpRequestBuilder.() -> Unit = {},
+    ): T = authenticatedGetRaw(endpoint, failFastOn429) { block() }.body()
+
+    private suspend fun authenticatedGetJson(
+        endpoint: String,
+        failFastOn429: Boolean = false,
+        block: HttpRequestBuilder.() -> Unit = {},
+    ): JsonObject =
+        json.parseToJsonElement(
+            authenticatedGetRaw(endpoint, failFastOn429, block).bodyAsText(),
+        ).jsonObject
+
+    private inline fun <reified T> parseRestPagingItems(section: JsonObject?): List<T> =
+        section?.arr("items")?.mapNotNull { elem ->
+            if (elem is JsonNull) {
+                null
+            } else {
+                runCatching { json.decodeFromJsonElement<T>(elem) }.getOrNull()
+            }
+        } ?: emptyList()
+
+    private inline fun <reified T> parseRestPaging(
+        section: JsonObject?,
+        fallbackLimit: Int,
+        fallbackOffset: Int,
+        filter: (T) -> Boolean = { true },
+    ): SpotifyPaging<T>? {
+        section ?: return null
+        val items = parseRestPagingItems<T>(section).filter(filter)
+        if (items.isEmpty()) return null
+        return SpotifyPaging(
+            items = items,
+            total = section.int("total") ?: items.size,
+            limit = section.int("limit") ?: fallbackLimit,
+            offset = section.int("offset") ?: fallbackOffset,
+        )
     }
 
     // ── GQL response converters ──────────────────────────────────────────
@@ -1069,7 +1115,7 @@ object Spotify {
             }
         }
 
-    // ── Search (GQL: searchDesktop) ─────────────────────────────────────
+    // ── Search (GQL: searchDesktop, with REST /v1/search fallback) ──────
 
     suspend fun search(
         query: String,
@@ -1078,96 +1124,237 @@ object Spotify {
         offset: Int = 0,
     ): Result<SpotifySearchResult> =
         runCatching {
-            val vars =
-                buildJsonObject {
-                    put("searchTerm", query)
-                    put("offset", offset)
-                    put("limit", limit)
-                    put("numberOfTopResults", 5)
-                    put("includeAudiobooks", false)
-                    put("includeArtistHasConcertsField", false)
-                    put("includePreReleases", false)
-                    put("includeLocalConcertsField", false)
-                    put("includeAuthors", false)
+            val gqlResult =
+                try {
+                    searchGql(query = query, limit = limit, offset = offset)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SpotifyException) {
+                    if (e.statusCode == 401) throw e
+                    log("W", "GQL searchDesktop failed (${e.statusCode}), falling back to REST /search")
+                    null
+                } catch (e: Exception) {
+                    log("W", "GQL searchDesktop threw ${e.message}, falling back to REST /search")
+                    null
                 }
 
-            val response =
-                graphqlPost(
-                    operationName = "searchDesktop",
-                    variables = vars,
-                )
+            val needsPlaylistFallback =
+                "playlist" in types && gqlResult?.playlists?.items.isNullOrEmpty()
+            val isPlaylistBrowseQuery = "playlist" in types && "track" !in types
+            val hasRequestedResults =
+                gqlResult != null && !(isPlaylistBrowseQuery && needsPlaylistFallback)
 
-            val searchData =
-                response.obj("data")?.obj("searchV2")
-                    ?: throw SpotifyException(500, "Invalid searchDesktop response")
+            if (hasRequestedResults) {
+                gqlResult!!
+            } else {
+                searchRest(query = query, types = types, limit = limit, offset = offset)
+            }
+        }
 
-            val tracksSection = searchData.obj("tracksV2")
-            val trackItems =
-                tracksSection?.arr("items")?.mapNotNull { elem ->
-                    val itemWrapper = elem.jsonObject.obj("item") ?: return@mapNotNull null
-                    if (itemWrapper.str("__typename") != "TrackResponseWrapper") return@mapNotNull null
-                    val data = itemWrapper.obj("data") ?: return@mapNotNull null
-                    if (data.str("__typename") != "Track") return@mapNotNull null
-                    val wrapperUri = itemWrapper.str("_uri") ?: itemWrapper.str("uri")
-                    parseGqlTrack(data, uriOverride = wrapperUri)
-                } ?: emptyList()
+    private suspend fun searchGql(
+        query: String,
+        limit: Int,
+        offset: Int,
+    ): SpotifySearchResult {
+        val vars =
+            buildJsonObject {
+                put("searchTerm", query)
+                put("offset", offset)
+                put("limit", limit)
+                put("numberOfTopResults", 5)
+                put("includeAudiobooks", false)
+                put("includeArtistHasConcertsField", false)
+                put("includePreReleases", false)
+                put("includeLocalConcertsField", false)
+                put("includeAuthors", false)
+            }
 
-            val albumsSection = searchData.obj("albumsV2")
-            val albumItems =
-                albumsSection?.arr("items")?.mapNotNull { elem ->
-                    val wrapper = elem.jsonObject
-                    if (wrapper.str("__typename") != "AlbumResponseWrapper") return@mapNotNull null
-                    val data = wrapper.obj("data") ?: return@mapNotNull null
-                    if (data.str("__typename") != "Album") return@mapNotNull null
-                    parseGqlSearchAlbum(data)
-                } ?: emptyList()
+        val response =
+            graphqlPost(
+                operationName = "searchDesktop",
+                variables = vars,
+            )
 
-            val artistsSection = searchData.obj("artists")
-            val artistItems =
-                artistsSection?.arr("items")?.mapNotNull { elem ->
-                    val wrapper = elem.jsonObject
-                    if (wrapper.str("__typename") != "ArtistResponseWrapper") return@mapNotNull null
-                    val data = wrapper.obj("data") ?: return@mapNotNull null
-                    if (data.str("__typename") != "Artist") return@mapNotNull null
-                    parseGqlSearchArtist(data)
-                } ?: emptyList()
+        val searchData =
+            response.obj("data")?.obj("searchV2")
+                ?: throw SpotifyException(500, "Invalid searchDesktop response")
 
-            val playlistsSection = searchData.obj("playlists")
-            val playlistItems =
-                playlistsSection?.arr("items")?.mapNotNull { elem ->
-                    val wrapper = elem.jsonObject
-                    if (wrapper.str("__typename") != "PlaylistResponseWrapper") return@mapNotNull null
-                    val data = wrapper.obj("data") ?: return@mapNotNull null
-                    if (data.str("__typename") != "Playlist") return@mapNotNull null
-                    parseGqlSearchPlaylist(data)
-                } ?: emptyList()
+        val tracksSection = searchData.obj("tracksV2")
+        val trackItems =
+            tracksSection?.arr("items")?.mapNotNull { elem ->
+                val itemWrapper = elem.jsonObject.obj("item") ?: return@mapNotNull null
+                if (itemWrapper.str("__typename") != "TrackResponseWrapper") return@mapNotNull null
+                val data = itemWrapper.obj("data") ?: return@mapNotNull null
+                if (data.str("__typename") != "Track") return@mapNotNull null
+                val wrapperUri = itemWrapper.str("_uri") ?: itemWrapper.str("uri")
+                parseGqlTrack(data, uriOverride = wrapperUri)
+            } ?: emptyList()
 
-            SpotifySearchResult(
-                tracks =
-                    SpotifyPaging(
-                        items = trackItems,
-                        total = tracksSection?.int("totalCount") ?: 0,
-                        limit = limit,
-                        offset = offset,
-                    ),
-                albums =
-                    if (albumItems.isNotEmpty()) {
-                        SpotifyPaging(items = albumItems, total = albumsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
-                    } else {
-                        null
-                    },
-                artists =
-                    if (artistItems.isNotEmpty()) {
-                        SpotifyPaging(items = artistItems, total = artistsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
-                    } else {
-                        null
-                    },
-                playlists =
-                    if (playlistItems.isNotEmpty()) {
-                        SpotifyPaging(items = playlistItems, total = playlistsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
-                    } else {
-                        null
-                    },
+        val albumsSection = searchData.obj("albumsV2")
+        val albumItems =
+            albumsSection?.arr("items")?.mapNotNull { elem ->
+                val wrapper = elem.jsonObject
+                if (wrapper.str("__typename") != "AlbumResponseWrapper") return@mapNotNull null
+                val data = wrapper.obj("data") ?: return@mapNotNull null
+                if (data.str("__typename") != "Album") return@mapNotNull null
+                parseGqlSearchAlbum(data)
+            } ?: emptyList()
+
+        val artistsSection = searchData.obj("artists")
+        val artistItems =
+            artistsSection?.arr("items")?.mapNotNull { elem ->
+                val wrapper = elem.jsonObject
+                if (wrapper.str("__typename") != "ArtistResponseWrapper") return@mapNotNull null
+                val data = wrapper.obj("data") ?: return@mapNotNull null
+                if (data.str("__typename") != "Artist") return@mapNotNull null
+                parseGqlSearchArtist(data)
+            } ?: emptyList()
+
+        val playlistsSection = searchData.obj("playlists")
+        val playlistItems =
+            playlistsSection?.arr("items")?.mapNotNull { elem ->
+                val wrapper = elem.jsonObject
+                if (wrapper.str("__typename") != "PlaylistResponseWrapper") return@mapNotNull null
+                val data = wrapper.obj("data") ?: return@mapNotNull null
+                if (data.str("__typename") != "Playlist") return@mapNotNull null
+                parseGqlSearchPlaylist(data)
+            } ?: emptyList()
+
+        return SpotifySearchResult(
+            tracks =
+                SpotifyPaging(
+                    items = trackItems,
+                    total = tracksSection?.int("totalCount") ?: 0,
+                    limit = limit,
+                    offset = offset,
+                ),
+            albums =
+                if (albumItems.isNotEmpty()) {
+                    SpotifyPaging(items = albumItems, total = albumsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
+                } else {
+                    null
+                },
+            artists =
+                if (artistItems.isNotEmpty()) {
+                    SpotifyPaging(items = artistItems, total = artistsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
+                } else {
+                    null
+                },
+            playlists =
+                if (playlistItems.isNotEmpty()) {
+                    SpotifyPaging(items = playlistItems, total = playlistsSection?.int("totalCount") ?: 0, limit = limit, offset = offset)
+                } else {
+                    null
+                },
+        )
+    }
+
+    private suspend fun searchRest(
+        query: String,
+        types: List<String>,
+        limit: Int,
+        offset: Int,
+    ): SpotifySearchResult {
+        val requestedTypes = types.distinct().ifEmpty { listOf("track") }
+        val root = authenticatedGetJson("search", failFastOn429 = true) {
+            parameter("q", query)
+            parameter("type", requestedTypes.joinToString(","))
+            parameter("limit", limit.coerceIn(1, 50))
+            parameter("offset", offset)
+        }
+
+        return SpotifySearchResult(
+            tracks = parseRestPaging<SpotifyTrack>(root.obj("tracks"), limit, offset) { it.id.isNotBlank() },
+            albums = parseRestPaging<SpotifyAlbum>(root.obj("albums"), limit, offset) { it.id.isNotBlank() },
+            artists = parseRestPaging<SpotifyArtist>(root.obj("artists"), limit, offset) { it.id.isNotBlank() },
+            playlists = parseRestPaging<SpotifyPlaylist>(root.obj("playlists"), limit, offset) { it.id.isNotBlank() },
+        )
+    }
+
+    // ── Browse Categories & Category Content (REST + search fallback) ───
+
+    /**
+     * Fetches Spotify's browse categories from `GET /v1/browse/categories`.
+     */
+    suspend fun browseCategories(
+        limit: Int = 50,
+        offset: Int = 0,
+        locale: String? = null,
+    ): Result<SpotifyPaging<SpotifyCategory>> =
+        runCatching {
+            val root = authenticatedGetJson("browse/categories", failFastOn429 = true) {
+                parameter("limit", limit.coerceIn(1, 50))
+                parameter("offset", offset)
+                if (!locale.isNullOrBlank()) {
+                    parameter("locale", locale)
+                }
+            }
+            val categoriesObj = root.obj("categories")
+                ?: throw SpotifyException(500, "Invalid browse/categories response")
+            val items = parseRestPagingItems<SpotifyCategory>(categoriesObj)
+                .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+            SpotifyPaging(
+                items = items,
+                total = categoriesObj.int("total") ?: items.size,
+                limit = categoriesObj.int("limit") ?: limit,
+                offset = categoriesObj.int("offset") ?: offset,
+            )
+        }
+
+    /**
+     * Fetches playlists (and albums as fallback) for a Spotify browse category.
+     * Tries `GET /v1/browse/categories/{categoryId}/playlists` first and falls
+     * back to searching Spotify playlists & albums by [categoryTitle] if Spotify
+     * restricts or deprecates the category-playlists REST route.
+     */
+    suspend fun categoryPlaylists(
+        categoryId: String,
+        categoryTitle: String = "",
+        limit: Int = 24,
+        offset: Int = 0,
+    ): Result<SpotifyCategoryBrowseResult> =
+        runCatching {
+            if (categoryId.isNotBlank() && !categoryId.startsWith("curated:")) {
+                try {
+                    val root = authenticatedGetJson(
+                        endpoint = "browse/categories/$categoryId/playlists",
+                        failFastOn429 = true,
+                    ) {
+                        parameter("limit", limit.coerceIn(1, 50))
+                        parameter("offset", offset)
+                    }
+                    val playlists = parseRestPagingItems<SpotifyPlaylist>(root.obj("playlists"))
+                        .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+                    if (playlists.isNotEmpty()) {
+                        return@runCatching SpotifyCategoryBrowseResult(playlists = playlists)
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: SpotifyException) {
+                    if (e.statusCode == 401) throw e
+                    log("W", "browse/categories/$categoryId/playlists unavailable (${e.statusCode}), falling back to search")
+                }
+            }
+
+            val searchQuery = categoryTitle
+                .ifBlank { categoryId.removePrefix("curated:").replace('-', ' ') }
+                .trim()
+            if (searchQuery.isBlank()) {
+                return@runCatching SpotifyCategoryBrowseResult()
+            }
+
+            val searchResult = search(
+                query = searchQuery,
+                types = listOf("playlist", "album"),
+                limit = limit,
+                offset = offset,
+            ).getOrThrow()
+
+            SpotifyCategoryBrowseResult(
+                playlists = searchResult.playlists?.items.orEmpty()
+                    .filter { it.id.isNotBlank() && it.name.isNotBlank() },
+                albums = searchResult.albums?.items.orEmpty()
+                    .filter { it.id.isNotBlank() && it.name.isNotBlank() },
             )
         }
 
@@ -1587,4 +1774,10 @@ data class ArtistTopTracksResponse(
 @kotlinx.serialization.Serializable
 data class NewReleasesResponse(
     val albums: SpotifyPaging<SpotifyAlbum>? = null,
+)
+
+@kotlinx.serialization.Serializable
+data class SpotifyCategoryBrowseResult(
+    val playlists: List<SpotifyPlaylist> = emptyList(),
+    val albums: List<SpotifyAlbum> = emptyList(),
 )

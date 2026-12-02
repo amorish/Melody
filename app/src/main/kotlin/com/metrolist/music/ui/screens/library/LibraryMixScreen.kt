@@ -8,6 +8,7 @@ package com.metrolist.music.ui.screens.library
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -15,7 +16,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -60,12 +60,8 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
-import com.metrolist.music.constants.AlbumViewTypeKey
 import com.metrolist.music.constants.CONTENT_TYPE_HEADER
 import com.metrolist.music.constants.CONTENT_TYPE_PLAYLIST
-import com.metrolist.music.constants.GridItemSize
-import com.metrolist.music.constants.GridItemsSizeKey
-import com.metrolist.music.constants.GridThumbnailHeight
 import com.metrolist.music.constants.LibraryListItemHeight
 import com.metrolist.music.constants.LibraryListThumbnailSize
 import com.metrolist.music.constants.LibraryViewType
@@ -95,14 +91,16 @@ import com.metrolist.music.ui.component.AlbumListItem
 import com.metrolist.music.ui.component.ArtistGridItem
 import com.metrolist.music.ui.component.ArtistListItem
 import com.metrolist.music.ui.component.LibrarySearchEmptyPlaceholder
-import com.metrolist.music.ui.component.LibrarySearchHeader
+import com.metrolist.music.ui.component.LibrarySortAndSearchBar
 import com.metrolist.music.ui.component.LocalMenuState
+import com.metrolist.music.ui.component.PlaylistDownloadBadge
 import com.metrolist.music.ui.theme.SpotifyColors
-import com.metrolist.music.ui.component.PlaylistGridItem
-import com.metrolist.music.ui.component.PlaylistListItem
 import com.metrolist.music.ui.component.SongGridItem
 import com.metrolist.music.ui.component.SongListItem
-import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyLibraryGridItem
+import com.metrolist.music.ui.component.SpotifyLibraryListItem
+import com.metrolist.music.ui.component.SpotifyLibraryPlaceholderType
+import com.metrolist.music.ui.component.rememberPinnedSpeedDialIds
 import com.metrolist.music.ui.menu.AlbumMenu
 import com.metrolist.music.ui.menu.ArtistMenu
 import com.metrolist.music.ui.menu.PlaylistMenu
@@ -119,6 +117,14 @@ import kotlinx.coroutines.withContext
 import java.text.Collator
 import java.time.LocalDateTime
 import java.util.UUID
+
+private data class MixAutoPlaylistEntry(
+    val key: String,
+    val playlist: Playlist,
+    val route: String,
+    val placeholderType: SpotifyLibraryPlaceholderType,
+    val visible: Boolean,
+)
 
 @OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
 @Composable
@@ -155,7 +161,6 @@ fun LibraryMixScreen(
             MixSortType.CREATE_DATE,
         )
     val (sortDescending, onSortDescendingChange) = rememberPreference(MixSortDescendingKey, true)
-    val gridItemSize by rememberEnumPreference(GridItemsSizeKey, GridItemSize.BIG)
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
@@ -235,13 +240,57 @@ fun LibraryMixScreen(
     val (showCached) = rememberPreference(ShowCachedPlaylistKey, true)
     val (showUploaded) = rememberPreference(ShowUploadedPlaylistKey, true)
     
-    val showLikedPlaylist = showLiked && matchesNormalizedQuery(normalizedQuery, likedPlaylist.playlist.name)
+    val showLikedPlaylist = showLiked && !hideYtmLiked && matchesNormalizedQuery(normalizedQuery, likedPlaylist.playlist.name)
     val showDownloadedPlaylist =
         showDownloaded && matchesNormalizedQuery(normalizedQuery, downloadPlaylist.playlist.name)
     val showTopPlaylists = showTop && matchesNormalizedQuery(normalizedQuery, topPlaylist.playlist.name)
     val showUploadedPlaylists =
         showUploaded && matchesNormalizedQuery(normalizedQuery, uploadedPlaylist.playlist.name)
     val showCachedPlaylists = showCached && matchesNormalizedQuery(normalizedQuery, cachedPlaylist.playlist.name)
+
+    val visibleAutoPlaylists = listOf(
+        MixAutoPlaylistEntry(
+            key = "likedPlaylist",
+            playlist = likedPlaylist,
+            route = "auto_playlist/liked",
+            placeholderType = SpotifyLibraryPlaceholderType.LIKED,
+            visible = showLikedPlaylist,
+        ),
+        MixAutoPlaylistEntry(
+            key = "downloadedPlaylist",
+            playlist = downloadPlaylist,
+            route = "auto_playlist/downloaded",
+            placeholderType = SpotifyLibraryPlaceholderType.DOWNLOADED,
+            visible = showDownloadedPlaylist,
+        ),
+        MixAutoPlaylistEntry(
+            key = "cachedPlaylist",
+            playlist = cachedPlaylist,
+            route = "cache_playlist/cached",
+            placeholderType = SpotifyLibraryPlaceholderType.CACHED,
+            visible = showCachedPlaylists,
+        ),
+        MixAutoPlaylistEntry(
+            key = "TopPlaylist",
+            playlist = topPlaylist,
+            route = "top_playlist/$topSize",
+            placeholderType = SpotifyLibraryPlaceholderType.TOP,
+            visible = showTopPlaylists,
+        ),
+        MixAutoPlaylistEntry(
+            key = "uploadedPlaylist",
+            playlist = uploadedPlaylist,
+            route = "auto_playlist/uploaded",
+            placeholderType = SpotifyLibraryPlaceholderType.UPLOADED,
+            visible = showUploadedPlaylists,
+        ),
+    ).filter { it.visible }
+
+    val pinnedIds = rememberPinnedSpeedDialIds()
+    val likedSongsTitle = stringResource(R.string.liked_songs_title)
+    val playlistLabel = stringResource(R.string.playlist_label)
+    val showSpotifyLikedSongs = isSpotifyActive && spotifyLikedSongsTotal > 0 &&
+        matchesNormalizedQuery(normalizedQuery, likedSongsTitle)
 
 
     val albums = viewModel.albums.collectAsState()
@@ -390,67 +439,59 @@ fun LibraryMixScreen(
         }
     }
 
-    val headerContent = @Composable {
-        LibrarySearchHeader(
+    val headerContent: @Composable (Modifier) -> Unit = { headerModifier ->
+        LibrarySortAndSearchBar(
+            sortType = sortType,
+            sortDescending = sortDescending,
+            onSortTypeChange = onSortTypeChange,
+            onSortDescendingChange = onSortDescendingChange,
+            sortTypeText = { type ->
+                when (type) {
+                    MixSortType.CREATE_DATE -> R.string.sort_by_create_date
+                    MixSortType.LAST_UPDATED -> R.string.sort_by_last_updated
+                    MixSortType.NAME -> R.string.sort_by_name
+                }
+            },
+            viewType = viewType,
+            onViewTypeChange = onViewTypeChange,
             isSearchActive = isSearchActive,
             searchQuery = searchQuery,
             onSearchQueryChange = viewModel::updateSearchQuery,
-            onBack = {
+            onSearchOpen = { isSearchActive = true },
+            onSearchClose = {
                 isSearchActive = false
                 viewModel.updateSearchQuery("")
             },
             keyboardController = keyboardController,
-            modifier = Modifier.padding(start = 16.dp),
-        ) {
-            SortHeader(
-                sortType = sortType,
-                sortDescending = sortDescending,
-                onSortTypeChange = onSortTypeChange,
-                onSortDescendingChange = onSortDescendingChange,
-                sortTypeText = { sortType ->
-                    when (sortType) {
-                        MixSortType.CREATE_DATE -> R.string.sort_by_create_date
-                        MixSortType.LAST_UPDATED -> R.string.sort_by_last_updated
-                        MixSortType.NAME -> R.string.sort_by_name
-                    }
-                },
-            )
+            modifier = headerModifier,
+        )
+    }
 
-            Spacer(Modifier.weight(1f))
-
-            IconButton(
-                onClick = { isSearchActive = true },
-                modifier = Modifier.padding(start = 8.dp).size(40.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.search),
-                    contentDescription = stringResource(R.string.search),
-                )
-            }
-
-            IconButton(
-                onClick = {
-                    onViewTypeChange(viewType.toggle())
-                },
-                modifier = Modifier.padding(end = 8.dp).size(40.dp),
-            ) {
-                Icon(
-                    painter =
-                    painterResource(
-                        when (viewType) {
-                            LibraryViewType.LIST -> R.drawable.list
-                            LibraryViewType.GRID -> R.drawable.grid_view
-                        },
-                    ),
-                    contentDescription = stringResource(
-                        when (viewType) {
-                            LibraryViewType.LIST -> R.string.switch_to_grid_view
-                            LibraryViewType.GRID -> R.string.switch_to_list_view
-                        },
-                    ),
+    val filteredSpotifyPlaylists = remember(
+        spotifyPlaylists,
+        normalizedQuery,
+        sortType,
+        sortDescending,
+        pinnedIds,
+        collator,
+    ) {
+        val matched = if (normalizedQuery.isBlank()) {
+            spotifyPlaylists
+        } else {
+            spotifyPlaylists.filter { pl ->
+                matchesNormalizedQuery(
+                    normalizedQuery,
+                    pl.name,
+                    pl.owner?.displayName.orEmpty(),
                 )
             }
         }
+        val sorted = when (sortType) {
+            MixSortType.NAME -> matched.sortedWith(compareBy(collator) { it.name }).reversed(sortDescending)
+            else -> if (sortDescending) matched else matched.reversed()
+        }
+        val (pinned, unpinned) = sorted.partition { "spotify:${it.id}" in pinnedIds }
+        pinned + unpinned
     }
 
     val isRefreshing by viewModel.isRefreshing.collectAsState()
@@ -476,116 +517,40 @@ fun LibraryMixScreen(
                         key = "filter",
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        filterContent()
+                        Box(modifier = Modifier.padding(horizontal = 16.dp)) {
+                            filterContent()
+                        }
                     }
 
                     item(
                         key = "header",
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        headerContent()
+                        headerContent(Modifier.padding(horizontal = 16.dp))
                     }
 
-                    if (showLikedPlaylist && !hideYtmLiked) {
-                        item(
-                            key = "likedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistListItem(
-                                playlist = likedPlaylist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("auto_playlist/liked")
-                                        }.animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showDownloadedPlaylist) {
-                        item(
-                            key = "downloadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistListItem(
-                                playlist = downloadPlaylist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("auto_playlist/downloaded")
-                                        }
-                                        .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showCachedPlaylists) {
-                        item(
-                            key = "cachedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistListItem(
-                                playlist = cachedPlaylist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .clickable {
-                                        navController.navigate("cache_playlist/cached")
-                                    }
-                                    .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showTopPlaylists) {
-                        item(
-                            key = "TopPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistListItem(
-                                playlist = topPlaylist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("top_playlist/$topSize")
-                                        }.animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showUploadedPlaylists) {
-                        item(
-                            key = "uploadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistListItem(
-                                playlist = uploadedPlaylist,
-                                autoPlaylist = true,
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("auto_playlist/uploaded")
-                                        }.animateItem(),
-                            )
-                        }
+                    items(
+                        items = visibleAutoPlaylists,
+                        key = { it.key },
+                        contentType = { CONTENT_TYPE_PLAYLIST },
+                    ) { entry ->
+                        SpotifyLibraryListItem(
+                            title = entry.playlist.playlist.name,
+                            subtitle = playlistLabel,
+                            thumbnails = emptyList(),
+                            placeholderType = entry.placeholderType,
+                            titleColor = if (entry.placeholderType == SpotifyLibraryPlaceholderType.LIKED) {
+                                SpotifyColors.Green
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    navController.navigate(entry.route)
+                                }
+                                .animateItem(),
+                        )
                     }
 
                     if (needsSpotifyReLogin) {
@@ -630,24 +595,19 @@ fun LibraryMixScreen(
                         }
                     }
 
-                    if (isSpotifyActive && spotifyLikedSongsTotal > 0) {
+                    if (showSpotifyLikedSongs) {
                         item(key = "spotify_liked_songs") {
-                            val likedSongsName = stringResource(R.string.spotify_liked_songs)
-                            PlaylistListItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_liked_songs",
-                                        name = likedSongsName,
-                                        remoteSongCount = spotifyLikedSongsTotal,
-                                    ),
-                                    songCount = spotifyLikedSongsTotal,
-                                    songThumbnails = emptyList(),
-                                ),
-                                autoPlaylist = true,
-                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
+                            val likedSongsSubtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            )
+                            SpotifyLibraryListItem(
+                                title = likedSongsTitle,
+                                subtitle = likedSongsSubtitle,
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.LIKED,
                                 titleColor = SpotifyColors.Green,
+                                isPinned = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -659,44 +619,34 @@ fun LibraryMixScreen(
                                             menuState.show {
                                                 SpotifyPlaylistMenu(
                                                     spotifyId = "spotify:liked_songs",
-                                                    title = likedSongsName,
+                                                    title = likedSongsTitle,
                                                     onNavigate = { navController.navigate("spotify_liked_songs") },
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
                         }
                     }
 
-                    if (isSpotifyActive && spotifyPlaylists.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyPlaylists.isNotEmpty()) {
                         items(
-                            items = spotifyPlaylists,
+                            items = filteredSpotifyPlaylists,
                             key = { "spotify_${it.id}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
                             val totalTracks = spotifyPlaylist.tracks?.total ?: 0
-                            val subtitle = joinByBullet(
-                                spotifyPlaylist.owner?.displayName,
-                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
-                            )
-                            PlaylistListItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_${spotifyPlaylist.id}",
-                                        name = spotifyPlaylist.name,
-                                        thumbnailUrl = thumbnailUrl,
-                                    ),
-                                    songCount = totalTracks,
-                                    songThumbnails = listOfNotNull(thumbnailUrl),
-                                ),
-                                autoPlaylist = subtitle.isEmpty(),
-                                subtitleOverride = subtitle.ifEmpty { null },
-                                thumbnailSize = LibraryListThumbnailSize,
-                                itemHeight = LibraryListItemHeight,
+                            val ownerOrCount = spotifyPlaylist.owner?.displayName?.takeIf { it.isNotBlank() }
+                                ?: totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) }
+                            val subtitle = joinByBullet(playlistLabel, ownerOrCount)
+                            SpotifyLibraryListItem(
+                                title = spotifyPlaylist.name,
+                                subtitle = subtitle,
+                                thumbnails = listOfNotNull(thumbnailUrl),
+                                isPinned = "spotify:${spotifyPlaylist.id}" in pinnedIds,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -712,7 +662,7 @@ fun LibraryMixScreen(
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
@@ -726,10 +676,21 @@ fun LibraryMixScreen(
                     ) { item ->
                         when (item) {
                             is Playlist -> {
-                                PlaylistListItem(
-                                    playlist = item,
-                                    thumbnailSize = LibraryListThumbnailSize,
-                                    itemHeight = LibraryListItemHeight,
+                                val songCount = if (item.songCount == 0 && item.playlist.remoteSongCount != null) {
+                                    item.playlist.remoteSongCount
+                                } else {
+                                    item.songCount
+                                }
+                                val subtitle = joinByBullet(
+                                    playlistLabel,
+                                    pluralStringResource(R.plurals.n_song, songCount, songCount),
+                                )
+                                SpotifyLibraryListItem(
+                                    title = item.playlist.name,
+                                    subtitle = subtitle,
+                                    thumbnails = item.thumbnails,
+                                    isPinned = item.id in pinnedIds,
+                                    leadingBadge = { PlaylistDownloadBadge(item.id) },
                                     trailingContent = {
                                         IconButton(
                                             onClick = {
@@ -748,30 +709,30 @@ fun LibraryMixScreen(
                                             )
                                         }
                                     },
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (!item.playlist.isEditable && item.songCount == 0 &&
-                                                        item.playlist.browseId != null
-                                                    ) {
-                                                        navController.navigate("online_playlist/${item.playlist.browseId}")
-                                                    } else {
-                                                        navController.navigate("local_playlist/${item.id}")
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        PlaylistMenu(
-                                                            playlist = item,
-                                                            coroutineScope = coroutineScope,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ).animateItem(),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (!item.playlist.isEditable && item.songCount == 0 &&
+                                                    item.playlist.browseId != null
+                                                ) {
+                                                    navController.navigate("online_playlist/${item.playlist.browseId}")
+                                                } else {
+                                                    navController.navigate("local_playlist/${item.id}")
+                                                }
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    PlaylistMenu(
+                                                        playlist = item,
+                                                        coroutineScope = coroutineScope,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                        .animateItem(),
                                 )
                             }
 
@@ -924,11 +885,9 @@ fun LibraryMixScreen(
 
                     if (
                         filteredItems.isEmpty() &&
-                        !showLikedPlaylist &&
-                        !showDownloadedPlaylist &&
-                        !showCachedPlaylists &&
-                        !showTopPlaylists &&
-                        !showUploadedPlaylists &&
+                        visibleAutoPlaylists.isEmpty() &&
+                        !showSpotifyLikedSongs &&
+                        filteredSpotifyPlaylists.isEmpty() &&
                         searchQuery.isNotBlank()
                     ) {
                         item(key = "empty_search_result") {
@@ -941,12 +900,13 @@ fun LibraryMixScreen(
             LibraryViewType.GRID -> {
                 LazyVerticalGrid(
                     state = lazyGridState,
-                    columns =
-                        GridCells.Adaptive(
-                            minSize = if (gridItemSize == GridItemSize.BIG) 104.dp else 84.dp,
-                        ),
+                    columns = GridCells.Fixed(3),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
                     contentPadding = LocalPlayerAwareWindowInsets.current.asPaddingValues(),
-                    modifier = Modifier.padding(horizontal = 6.dp),
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(horizontal = 16.dp),
                 ) {
                     item(
                         key = "filter",
@@ -961,112 +921,31 @@ fun LibraryMixScreen(
                         span = { GridItemSpan(maxLineSpan) },
                         contentType = CONTENT_TYPE_HEADER,
                     ) {
-                        headerContent()
+                        headerContent(Modifier)
                     }
 
-                    if (showLikedPlaylist && !hideYtmLiked) {
-                        item(
-                            key = "likedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = likedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("auto_playlist/liked")
-                                            },
-                                        ).animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showDownloadedPlaylist) {
-                        item(
-                            key = "downloadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = downloadPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("auto_playlist/downloaded")
-                                            },
-                                        )
-                                        .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showCachedPlaylists) {
-                        item(
-                            key = "cachedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = cachedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .combinedClickable(
-                                        onClick = {
-                                            navController.navigate("cache_playlist/cached")
-                                        },
-                                    )
-                                    .animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showTopPlaylists) {
-                        item(
-                            key = "TopPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = topPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .combinedClickable(
-                                            onClick = {
-                                                navController.navigate("top_playlist/$topSize")
-                                            },
-                                        ).animateItem(),
-                            )
-                        }
-                    }
-
-                    if (showUploadedPlaylists) {
-                        item(
-                            key = "uploadedPlaylist",
-                            contentType = { CONTENT_TYPE_PLAYLIST },
-                        ) {
-                            PlaylistGridItem(
-                                playlist = uploadedPlaylist,
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                modifier =
-                                    Modifier
-                                        .fillMaxWidth()
-                                        .clickable {
-                                            navController.navigate("auto_playlist/uploaded")
-                                        }.animateItem(),
-                            )
-                        }
+                    items(
+                        items = visibleAutoPlaylists,
+                        key = { it.key },
+                        contentType = { CONTENT_TYPE_PLAYLIST },
+                    ) { entry ->
+                        SpotifyLibraryGridItem(
+                            title = entry.playlist.playlist.name,
+                            subtitle = playlistLabel,
+                            thumbnails = emptyList(),
+                            placeholderType = entry.placeholderType,
+                            titleColor = if (entry.placeholderType == SpotifyLibraryPlaceholderType.LIKED) {
+                                SpotifyColors.Green
+                            } else {
+                                MaterialTheme.colorScheme.onBackground
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable {
+                                    navController.navigate(entry.route)
+                                }
+                                .animateItem(),
+                        )
                     }
 
                     if (needsSpotifyReLogin) {
@@ -1077,7 +956,7 @@ fun LibraryMixScreen(
                             Card(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                                    .padding(vertical = 8.dp),
                                 shape = RoundedCornerShape(10.dp),
                                 colors = androidx.compose.material3.CardDefaults.cardColors(
                                     containerColor = SpotifyColors.SurfaceElevated,
@@ -1114,23 +993,19 @@ fun LibraryMixScreen(
                         }
                     }
 
-                    if (isSpotifyActive && spotifyLikedSongsTotal > 0) {
+                    if (showSpotifyLikedSongs) {
                         item(key = "spotify_liked_songs") {
-                            val likedSongsName = stringResource(R.string.spotify_liked_songs)
-                            PlaylistGridItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_liked_songs",
-                                        name = likedSongsName,
-                                        remoteSongCount = spotifyLikedSongsTotal,
-                                    ),
-                                    songCount = spotifyLikedSongsTotal,
-                                    songThumbnails = emptyList(),
-                                ),
-                                fillMaxWidth = true,
-                                autoPlaylist = true,
-                                subtitleOverride = pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            val likedSongsSubtitle = joinByBullet(
+                                playlistLabel,
+                                pluralStringResource(R.plurals.n_song, spotifyLikedSongsTotal, spotifyLikedSongsTotal),
+                            )
+                            SpotifyLibraryGridItem(
+                                title = likedSongsTitle,
+                                subtitle = likedSongsSubtitle,
+                                thumbnails = emptyList(),
+                                placeholderType = SpotifyLibraryPlaceholderType.LIKED,
                                 titleColor = SpotifyColors.Green,
+                                isPinned = true,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -1142,43 +1017,34 @@ fun LibraryMixScreen(
                                             menuState.show {
                                                 SpotifyPlaylistMenu(
                                                     spotifyId = "spotify:liked_songs",
-                                                    title = likedSongsName,
+                                                    title = likedSongsTitle,
                                                     onNavigate = { navController.navigate("spotify_liked_songs") },
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
                         }
                     }
 
-                    if (isSpotifyActive && spotifyPlaylists.isNotEmpty()) {
+                    if (isSpotifyActive && filteredSpotifyPlaylists.isNotEmpty()) {
                         items(
-                            items = spotifyPlaylists,
+                            items = filteredSpotifyPlaylists,
                             key = { "spotify_${it.id}" },
                             contentType = { CONTENT_TYPE_PLAYLIST },
                         ) { spotifyPlaylist ->
                             val thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(spotifyPlaylist)
                             val totalTracks = spotifyPlaylist.tracks?.total ?: 0
-                            val subtitle = joinByBullet(
-                                spotifyPlaylist.owner?.displayName,
-                                totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
-                            )
-                            PlaylistGridItem(
-                                playlist = Playlist(
-                                    playlist = PlaylistEntity(
-                                        id = "spotify_${spotifyPlaylist.id}",
-                                        name = spotifyPlaylist.name,
-                                        thumbnailUrl = thumbnailUrl,
-                                    ),
-                                    songCount = totalTracks,
-                                    songThumbnails = listOfNotNull(thumbnailUrl),
-                                ),
-                                fillMaxWidth = true,
-                                autoPlaylist = subtitle.isEmpty(),
-                                subtitleOverride = subtitle.ifEmpty { null },
+                            val ownerOrCount = spotifyPlaylist.owner?.displayName?.takeIf { it.isNotBlank() }
+                                ?: totalTracks.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) }
+                            val subtitle = joinByBullet(playlistLabel, ownerOrCount)
+                            SpotifyLibraryGridItem(
+                                title = spotifyPlaylist.name,
+                                subtitle = subtitle,
+                                thumbnails = listOfNotNull(thumbnailUrl),
+                                isPinned = "spotify:${spotifyPlaylist.id}" in pinnedIds,
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .combinedClickable(
@@ -1194,7 +1060,7 @@ fun LibraryMixScreen(
                                                     onDismiss = menuState::dismiss,
                                                 )
                                             }
-                                        }
+                                        },
                                     )
                                     .animateItem(),
                             )
@@ -1208,33 +1074,45 @@ fun LibraryMixScreen(
                     ) { item ->
                         when (item) {
                             is Playlist -> {
-                                PlaylistGridItem(
-                                    playlist = item,
-                                    fillMaxWidth = true,
-                                    modifier =
-                                        Modifier
-                                            .fillMaxWidth()
-                                            .combinedClickable(
-                                                onClick = {
-                                                    if (!item.playlist.isEditable && item.songCount == 0 &&
-                                                        item.playlist.browseId != null
-                                                    ) {
-                                                        navController.navigate("online_playlist/${item.playlist.browseId}")
-                                                    } else {
-                                                        navController.navigate("local_playlist/${item.id}")
-                                                    }
-                                                },
-                                                onLongClick = {
-                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    menuState.show {
-                                                        PlaylistMenu(
-                                                            playlist = item,
-                                                            coroutineScope = coroutineScope,
-                                                            onDismiss = menuState::dismiss,
-                                                        )
-                                                    }
-                                                },
-                                            ).animateItem(),
+                                val songCount = if (item.songCount == 0 && item.playlist.remoteSongCount != null) {
+                                    item.playlist.remoteSongCount
+                                } else {
+                                    item.songCount
+                                }
+                                val subtitle = joinByBullet(
+                                    playlistLabel,
+                                    pluralStringResource(R.plurals.n_song, songCount, songCount),
+                                )
+                                SpotifyLibraryGridItem(
+                                    title = item.playlist.name,
+                                    subtitle = subtitle,
+                                    thumbnails = item.thumbnails,
+                                    isPinned = item.id in pinnedIds,
+                                    leadingBadge = { PlaylistDownloadBadge(item.id) },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .combinedClickable(
+                                            onClick = {
+                                                if (!item.playlist.isEditable && item.songCount == 0 &&
+                                                    item.playlist.browseId != null
+                                                ) {
+                                                    navController.navigate("online_playlist/${item.playlist.browseId}")
+                                                } else {
+                                                    navController.navigate("local_playlist/${item.id}")
+                                                }
+                                            },
+                                            onLongClick = {
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                menuState.show {
+                                                    PlaylistMenu(
+                                                        playlist = item,
+                                                        coroutineScope = coroutineScope,
+                                                        onDismiss = menuState::dismiss,
+                                                    )
+                                                }
+                                            },
+                                        )
+                                        .animateItem(),
                                 )
                             }
 
@@ -1335,11 +1213,9 @@ fun LibraryMixScreen(
 
                     if (
                         filteredItems.isEmpty() &&
-                        !showLikedPlaylist &&
-                        !showDownloadedPlaylist &&
-                        !showCachedPlaylists &&
-                        !showTopPlaylists &&
-                        !showUploadedPlaylists &&
+                        visibleAutoPlaylists.isEmpty() &&
+                        !showSpotifyLikedSongs &&
+                        filteredSpotifyPlaylists.isEmpty() &&
                         searchQuery.isNotBlank()
                     ) {
                         item(

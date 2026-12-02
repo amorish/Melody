@@ -64,6 +64,7 @@ import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.LocalSyncUtils
 import com.metrolist.music.R
+import com.metrolist.music.constants.HideListenTogetherKey
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.ThumbnailCornerRadius
@@ -85,6 +86,7 @@ import com.metrolist.music.ui.utils.resize
 import com.metrolist.music.utils.ArtistNameAliases
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
+import com.metrolist.music.utils.rememberPreference
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -298,6 +300,7 @@ fun YouTubeSongMenu(
     val isPortrait = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
 
     val isGuest = listenTogetherManager?.isInRoom == true && !listenTogetherManager.isHost
+    val hideListenTogether by rememberPreference(HideListenTogetherKey, defaultValue = false)
 
     LazyColumn(
         contentPadding = PaddingValues(
@@ -308,6 +311,76 @@ fun YouTubeSongMenu(
         ),
     ) {
         item {
+            val downloadAction = when (download?.state) {
+                Download.STATE_COMPLETED -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.offline),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.remove_download),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            song.id,
+                            false,
+                        )
+                    },
+                )
+
+                Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> NewAction(
+                    icon = {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    },
+                    text = stringResource(R.string.downloading),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            song.id,
+                            false,
+                        )
+                    },
+                )
+
+                else -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.action_download),
+                    onClick = { downloadUtil.download(song) },
+                )
+            }
+            val detailsAction = NewAction(
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.info),
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                text = stringResource(R.string.details),
+                onClick = {
+                    onDismiss()
+                    bottomSheetPageState.show {
+                        ShowMediaInfo(song.id)
+                    }
+                },
+            )
+
             NewActionGrid(
                 actions = listOfNotNull(
                     if (!isGuest) {
@@ -361,6 +434,8 @@ fun YouTubeSongMenu(
                             onDismiss()
                         }
                     ),
+                    downloadAction,
+                    detailsAction,
                 ) + if (com.metrolist.spotify.Spotify.isAuthenticated()) {
                     listOf(
                         NewAction(
@@ -387,7 +462,7 @@ fun YouTubeSongMenu(
         item {
             Material3MenuGroup(
                 items = listOfNotNull(
-                    if (listenTogetherManager != null && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) {
+                    if (!hideListenTogether && listenTogetherManager != null && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) {
                         Material3MenuItemData(
                             title = { Text(text = stringResource(R.string.suggest_to_host)) },
                             icon = {
@@ -600,153 +675,66 @@ fun YouTubeSongMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            Material3MenuGroup(
-                items = listOf(
-                    when (download?.state) {
-                        Download.STATE_COMPLETED -> {
-                            Material3MenuItemData(
-                                title = {
-                                    Text(
-                                        text = stringResource(R.string.remove_download)
-                                    )
+        val isPodcast = song.album?.let { !it.id.startsWith("MPREb_") } ?: false
+        val infoItems = buildList {
+            // Don't show "View Artist" for podcasts - only show "View Podcast"
+            if (artists.isNotEmpty() && !isPodcast) {
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.view_artist)) },
+                        description = {
+                            Text(
+                                text = song.artists.joinToString {
+                                    ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
                                 },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.offline),
-                                        contentDescription = null
-                                    )
-                                },
-                                onClick = {
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        song.id,
-                                        false,
-                                    )
-                                }
                             )
-                        }
-                        Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.downloading)) },
-                                icon = {
-                                    CircularProgressIndicator(
-                                        modifier = Modifier.size(24.dp),
-                                        strokeWidth = 2.dp
-                                    )
-                                },
-                                onClick = {
-                                    DownloadService.sendRemoveDownload(
-                                        context,
-                                        ExoDownloadService::class.java,
-                                        song.id,
-                                        false,
-                                    )
-                                }
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.artist),
+                                contentDescription = null,
                             )
-                        }
-                        else -> {
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.action_download)) },
-                                description = { Text(text = stringResource(R.string.download_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.download),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    downloadUtil.download(song)
-                                }
-                            )
-                        }
-                    }
-                )
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            // Check if this is a podcast episode (album ID doesn't start with MPREb_)
-            val isPodcast = song.album?.let { !it.id.startsWith("MPREb_") } ?: false
-
-            Material3MenuGroup(
-                items = buildList {
-                    // Don't show "View Artist" for podcasts - only show "View Podcast"
-                    if (artists.isNotEmpty() && !isPodcast) {
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.view_artist)) },
-                                description = {
-                                    Text(
-                                        text = song.artists.joinToString {
-                                            ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
-                                        },
-                                    )
-                                },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.artist),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    if (artists.size == 1) {
-                                        navController.navigate("artist/${artists[0].id}")
-                                        onDismiss()
-                                    } else {
-                                        showSelectArtistDialog = true
-                                    }
-                                }
-                            )
-                        )
-                    }
-                    song.album?.let { album ->
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(if (isPodcast) R.string.view_podcast else R.string.view_album)) },
-                                description = { Text(text = album.name) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(if (isPodcast) R.drawable.mic else R.drawable.album),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    if (isPodcast) {
-                                        navController.navigate("online_podcast/${album.id}")
-                                    } else {
-                                        navController.navigate("album/${album.id}")
-                                    }
-                                    onDismiss()
-                                }
-                            )
-                        )
-                    }
-                    add(
-                        Material3MenuItemData(
-                            title = { Text(text = stringResource(R.string.details)) },
-                            description = { Text(text = stringResource(R.string.details_desc)) },
-                            icon = {
-                                Icon(
-                                    painter = painterResource(R.drawable.song_credits),
-                                    contentDescription = null,
-                                )
-                            },
-                            onClick = {
+                        },
+                        onClick = {
+                            if (artists.size == 1) {
+                                navController.navigate("artist/${artists[0].id}")
                                 onDismiss()
-                                bottomSheetPageState.show {
-                                    ShowMediaInfo(song.id)
-                                }
+                            } else {
+                                showSelectArtistDialog = true
                             }
-                        )
+                        }
                     )
-                }
-            )
+                )
+            }
+            song.album?.let { album ->
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(if (isPodcast) R.string.view_podcast else R.string.view_album)) },
+                        description = { Text(text = album.name) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(if (isPodcast) R.drawable.mic else R.drawable.album),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            if (isPodcast) {
+                                navController.navigate("online_podcast/${album.id}")
+                            } else {
+                                navController.navigate("album/${album.id}")
+                            }
+                            onDismiss()
+                        }
+                    )
+                )
+            }
+        }
+        if (infoItems.isNotEmpty()) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
+
+            item {
+                Material3MenuGroup(items = infoItems)
+            }
         }
     }
 }

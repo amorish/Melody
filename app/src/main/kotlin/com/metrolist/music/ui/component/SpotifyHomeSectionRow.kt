@@ -95,6 +95,7 @@ fun SpotifyTrackSectionRow(
     onTrackLongClick: (SpotifyTrack) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uniqueTracks = remember(tracks) { tracks.distinctBy { it.id } }
     LazyHorizontalGrid(
         state = rememberLazyGridState(),
         rows = GridCells.Fixed(4),
@@ -106,7 +107,7 @@ fun SpotifyTrackSectionRow(
             .height(ListItemHeight * 4)
     ) {
         items(
-            items = tracks,
+            items = uniqueTracks,
             key = { "spotify_track_${it.id}" }
         ) { track ->
             val songItem = remember(track.id) { track.toSongItem() }
@@ -136,12 +137,13 @@ fun SpotifyArtistSectionRow(
     onArtistClick: (SpotifyArtist) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val uniqueArtists = remember(artists) { artists.distinctBy { it.id } }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(
-            items = artists,
+            items = uniqueArtists,
             key = { "spotify_artist_${it.id}" }
         ) { artist ->
             val thumbnail = remember(artist.id) {
@@ -192,12 +194,13 @@ fun SpotifyAlbumSectionRow(
     onAlbumPlay: ((SpotifyAlbum) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val uniqueAlbums = remember(albums) { albums.distinctBy { it.id } }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(
-            items = albums,
+            items = uniqueAlbums,
             key = { "spotify_album_${it.id}" }
         ) { album ->
             val albumItem = remember(album.id) { album.toAlbumItem() }
@@ -227,12 +230,13 @@ fun SpotifyPlaylistSectionRow(
     onPlaylistLongClick: ((SpotifyPlaylist) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val uniquePlaylists = remember(playlists) { playlists.distinctBy { it.id } }
     LazyRow(
         contentPadding = PaddingValues(horizontal = 10.dp),
         modifier = modifier,
     ) {
         items(
-            items = playlists,
+            items = uniquePlaylists,
             key = { "spotify_playlist_${it.id}" }
         ) { playlist ->
             val playlistItem = remember(playlist.id) { playlist.toPlaylistItem() }

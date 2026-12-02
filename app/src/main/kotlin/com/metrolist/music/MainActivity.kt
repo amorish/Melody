@@ -20,6 +20,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.fragment.app.FragmentActivity
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateDpAsState
@@ -29,16 +30,19 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.add
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -46,7 +50,10 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -56,11 +63,15 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -70,6 +81,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.contentColorFor
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -89,6 +101,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -105,6 +118,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.util.fastAny
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -134,8 +148,10 @@ import coil3.request.allowHardware
 import coil3.request.crossfade
 import coil3.toBitmap
 import com.metrolist.innertube.YouTube
+import com.metrolist.innertube.models.ArtistItem
 import com.metrolist.innertube.models.SongItem
 import com.metrolist.innertube.models.WatchEndpoint
+import com.metrolist.lastfm.LastFM
 import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.AppLanguageKey
 import com.metrolist.music.constants.CheckForUpdatesKey
@@ -148,6 +164,10 @@ import com.metrolist.music.constants.DisableScreenshotKey
 import com.metrolist.music.constants.EnableHighRefreshRateKey
 import com.metrolist.music.constants.EnableLandscapeScalingKey
 import com.metrolist.music.constants.ExperimentalLyricsKey
+import com.metrolist.music.constants.HideListenTogetherKey
+import com.metrolist.music.constants.InnerTubeCookieKey
+import com.metrolist.music.constants.LastFMApiKeyKey
+import com.metrolist.music.constants.LastFMSecretKey
 import com.metrolist.music.constants.LastSeenVersionKey
 import com.metrolist.music.constants.ListenTogetherInTopBarKey
 import com.metrolist.music.constants.ListenTogetherUsernameKey
@@ -157,7 +177,6 @@ import com.metrolist.music.constants.MiniPlayerBottomSpacing
 import com.metrolist.music.constants.MiniPlayerHeight
 import com.metrolist.music.constants.NavigationBarAnimationSpec
 import com.metrolist.music.constants.NavigationBarHeight
-import com.metrolist.music.constants.PauseListenHistoryKey
 import com.metrolist.music.constants.PauseSearchHistoryKey
 import com.metrolist.music.constants.PreferredLyricsProvider
 import com.metrolist.music.constants.PreferredLyricsProviderKey
@@ -185,6 +204,7 @@ import com.metrolist.music.ui.component.AppNavigationBar
 import com.metrolist.music.ui.component.AppNavigationRail
 import com.metrolist.music.ui.component.BottomSheetMenu
 import com.metrolist.music.ui.component.BottomSheetPage
+import com.metrolist.music.ui.component.CreatePlaylistDialog
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.rememberBottomSheetState
@@ -216,7 +236,7 @@ import com.metrolist.spotify.Spotify
 
 import com.metrolist.music.utils.setAppLocale
 import com.metrolist.music.viewmodels.HomeViewModel
-import com.metrolist.music.widget.PlaylistWidgetReceiver
+import com.metrolist.music.widget.MusicWidgetReceiver
 import com.valentinilk.shimmer.LocalShimmerTheme
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.Dispatchers
@@ -249,6 +269,7 @@ class MainActivity : FragmentActivity() {
         const val EXTRA_AUTO_START_RECOGNITION = "auto_start_recognition"
         const val EXTRA_WIDGET_TARGET_TYPE = "widget_target_type"
         const val EXTRA_WIDGET_TARGET_ID = "widget_target_id"
+        const val EXTRA_WIDGET_TARGET_TITLE = "widget_target_title"
     }
 
     @Inject
@@ -474,6 +495,21 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        lifecycleScope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { prefs ->
+                    val customKey = prefs[LastFMApiKeyKey].orEmpty().trim()
+                    val customSecret = prefs[LastFMSecretKey].orEmpty().trim()
+                    val effectiveKey = customKey.ifBlank { BuildConfig.LASTFM_API_KEY }
+                    val effectiveSecret = customSecret.ifBlank { BuildConfig.LASTFM_SECRET }
+                    effectiveKey to effectiveSecret
+                }
+                .distinctUntilChanged()
+                .collectLatest { (apiKey, secret) ->
+                    LastFM.initialize(apiKey = apiKey, secret = secret)
+                }
+        }
+
         setContent {
             MetrolistApp(
                 latestVersionName = latestVersionName,
@@ -676,14 +712,16 @@ class MainActivity : FragmentActivity() {
                 }
 
                 val homeViewModel: HomeViewModel = hiltViewModel()
+                val accountName by homeViewModel.accountName.collectAsStateWithLifecycle()
                 val accountImageUrl by homeViewModel.accountImageUrl.collectAsStateWithLifecycle()
                 val navBackStackEntry by navController.currentBackStackEntryAsState()
                 val (previousTab, setPreviousTab) = rememberSaveable { mutableStateOf("home") }
 
                 val (listenTogetherInTopBar) = rememberPreference(ListenTogetherInTopBarKey, defaultValue = true)
+                val (hideListenTogether) = rememberPreference(HideListenTogetherKey, defaultValue = false)
                 val navigationItems =
-                    remember(listenTogetherInTopBar) {
-                        if (listenTogetherInTopBar) {
+                    remember(listenTogetherInTopBar, hideListenTogether) {
+                        if (listenTogetherInTopBar || hideListenTogether) {
                             Screens.MainScreens.filter { it != Screens.ListenTogether }
                         } else {
                             Screens.MainScreens
@@ -914,14 +952,14 @@ class MainActivity : FragmentActivity() {
 
                 var shouldShowTopBar by rememberSaveable { mutableStateOf(false) }
 
-                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar) {
+                LaunchedEffect(navBackStackEntry, listenTogetherInTopBar, hideListenTogether) {
                     val currentRoute = navBackStackEntry?.destination?.route
                     val isListenTogetherScreen =
                         currentRoute == Screens.ListenTogether.route ||
                             currentRoute == "listen_together_from_topbar"
                     shouldShowTopBar = currentRoute in topLevelScreens &&
                         currentRoute != "settings" &&
-                        !(isListenTogetherScreen && listenTogetherInTopBar)
+                        !(isListenTogetherScreen && (listenTogetherInTopBar || hideListenTogether))
                 }
 
                 val coroutineScope = rememberCoroutineScope()
@@ -967,13 +1005,17 @@ class MainActivity : FragmentActivity() {
                     }
 
                 var showAccountDialog by remember { mutableStateOf(false) }
+                var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+                val drawerState = rememberDrawerState(DrawerValue.Closed)
+                val spotifyAccessToken by rememberPreference(SpotifyAccessTokenKey, defaultValue = "")
+                val innerTubeCookie by rememberPreference(InnerTubeCookieKey, defaultValue = "")
+                val hasAvailableUpdate =
+                    BuildConfig.UPDATER_AVAILABLE &&
+                        latestVersionName != BuildConfig.BASE_VERSION_NAME
 
-                val pauseListenHistory by rememberPreference(PauseListenHistoryKey, defaultValue = false)
-                val eventCount by database.eventCount().collectAsStateWithLifecycle(initialValue = 0)
-                val showHistoryButton =
-                    remember(pauseListenHistory, eventCount) {
-                        !(pauseListenHistory && eventCount == 0)
-                    }
+                BackHandler(enabled = drawerState.isOpen) {
+                    coroutineScope.launch { drawerState.close() }
+                }
 
                 val baseBg = if (pureBlack) Color.Black else SpotifyColors.NavBarBottom
                 val artistNameAliases by ArtistNameAliases.aliases.collectAsStateWithLifecycle()
@@ -995,6 +1037,47 @@ class MainActivity : FragmentActivity() {
                         ChangelogScreen(onDismiss = { showChangelog.value = false })
                     }
 
+                    ModalNavigationDrawer(
+                        drawerState = drawerState,
+                        gesturesEnabled = drawerState.isOpen && !playerBottomSheetState.isExpanded,
+                        scrimColor = Color.Black.copy(alpha = 0.6f),
+                        drawerContent = {
+                            ProfileSidebarDrawerSheet(
+                                accountName = accountName,
+                                accountImageUrl = accountImageUrl,
+                                pureBlack = pureBlack,
+                                hasAvailableUpdate = hasAvailableUpdate,
+                                onViewProfile = {
+                                    coroutineScope.launch { drawerState.close() }
+                                    showAccountDialog = true
+                                },
+                                onAddAccount = {
+                                    coroutineScope.launch { drawerState.close() }
+                                    when {
+                                        spotifyAccessToken.isBlank() -> navController.navigate("settings/spotify/login")
+                                        innerTubeCookie.isBlank() -> navController.navigate("login")
+                                        else -> showAccountDialog = true
+                                    }
+                                },
+                                onNavigate = { route ->
+                                    coroutineScope.launch { drawerState.close() }
+                                    navController.navigate(route) {
+                                        launchSingleTop = true
+                                    }
+                                },
+                                onOpenUpdates = {
+                                    coroutineScope.launch { drawerState.close() }
+                                    if (BuildConfig.UPDATER_AVAILABLE) {
+                                        navController.navigate("settings/updater") {
+                                            launchSingleTop = true
+                                        }
+                                    } else {
+                                        showChangelog.value = true
+                                    }
+                                },
+                            )
+                        },
+                    ) {
                     Scaffold(
                         snackbarHost = { SnackbarHost(snackbarHostState) },
                         topBar = {
@@ -1006,9 +1089,9 @@ class MainActivity : FragmentActivity() {
                                 Row {
                                     TopAppBar(
                                         navigationIcon = {
-                                            IconButton(onClick = { showAccountDialog = true }) {
+                                            IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
                                                 BadgedBox(badge = {
-                                                    if (latestVersionName != BuildConfig.BASE_VERSION_NAME) {
+                                                    if (hasAvailableUpdate) {
                                                         Badge(containerColor = SpotifyColors.Green)
                                                     }
                                                 }) {
@@ -1052,33 +1135,29 @@ class MainActivity : FragmentActivity() {
                                             )
                                         },
                                         actions = {
-                                            if (showHistoryButton) {
-                                                IconButton(onClick = { navController.navigate("history") }) {
+                                            if (currentRoute == Screens.Library.route) {
+                                                IconButton(
+                                                    onClick = {
+                                                        navController.navigate(Screens.Search.route) {
+                                                            popUpTo(navController.graph.startDestinationId) {
+                                                                saveState = true
+                                                            }
+                                                            launchSingleTop = true
+                                                            restoreState = true
+                                                        }
+                                                    },
+                                                ) {
                                                     Icon(
-                                                        painter = painterResource(R.drawable.history),
-                                                        contentDescription = stringResource(R.string.history),
+                                                        painter = painterResource(R.drawable.search),
+                                                        contentDescription = stringResource(R.string.search),
                                                     )
                                                 }
-                                            }
-                                            IconButton(onClick = { navController.navigate("stats") }) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.stats),
-                                                    contentDescription = stringResource(R.string.stats),
-                                                )
-                                            }
-                                            if (listenTogetherInTopBar) {
-                                                IconButton(onClick = { navController.navigate("listen_together_from_topbar") }) {
+                                                IconButton(onClick = { showCreatePlaylistDialog = true }) {
                                                     Icon(
-                                                        painter = painterResource(R.drawable.group_outlined),
-                                                        contentDescription = stringResource(R.string.together),
+                                                        painter = painterResource(R.drawable.add),
+                                                        contentDescription = stringResource(R.string.create_playlist),
                                                     )
                                                 }
-                                            }
-                                            IconButton(onClick = { navController.navigate("settings") }) {
-                                                Icon(
-                                                    painter = painterResource(R.drawable.settings),
-                                                    contentDescription = stringResource(R.string.settings),
-                                                )
                                             }
                                         },
                                         scrollBehavior = topAppBarScrollBehavior,
@@ -1368,6 +1447,7 @@ class MainActivity : FragmentActivity() {
                             }
                         }
                     }
+                    }
 
                     BottomSheetMenu(
                         state = LocalMenuState.current,
@@ -1386,6 +1466,12 @@ class MainActivity : FragmentActivity() {
                                 homeViewModel.refresh()
                             },
                             latestVersionName = latestVersionName,
+                        )
+                    }
+
+                    if (showCreatePlaylistDialog) {
+                        CreatePlaylistDialog(
+                            onDismiss = { showCreatePlaylistDialog = false },
                         )
                     }
 
@@ -1511,11 +1597,16 @@ class MainActivity : FragmentActivity() {
     }
 
     private sealed class WidgetTargetRoute(val route: String) {
+        data object SpotifyLikedSongs : WidgetTargetRoute("spotify_liked_songs")
+        data class SpotifyPlaylist(val id: String) : WidgetTargetRoute("spotify_playlist/$id")
+        data class SpotifyAlbum(val id: String) : WidgetTargetRoute("spotify_album/$id")
         data class LocalPlaylist(val id: String) : WidgetTargetRoute("local_playlist/$id")
         data class OnlinePlaylist(val id: String) : WidgetTargetRoute("online_playlist/$id")
         data object LikedSongs : WidgetTargetRoute("auto_playlist/liked")
         data object DownloadedSongs : WidgetTargetRoute("auto_playlist/downloaded")
         data class TopSongs(val limit: String) : WidgetTargetRoute("top_playlist/$limit")
+        data class Album(val id: String) : WidgetTargetRoute("album/$id")
+        data class Artist(val id: String) : WidgetTargetRoute("artist/$id")
     }
 
     private fun handleWidgetTargetIntent(
@@ -1526,27 +1617,81 @@ class MainActivity : FragmentActivity() {
 
         val targetType = intent.getStringExtra(EXTRA_WIDGET_TARGET_TYPE)
         val targetId = intent.getStringExtra(EXTRA_WIDGET_TARGET_ID)
+        val targetTitle = intent.getStringExtra(EXTRA_WIDGET_TARGET_TITLE)
         intent.action = null
         intent.removeExtra(EXTRA_WIDGET_TARGET_TYPE)
         intent.removeExtra(EXTRA_WIDGET_TARGET_ID)
+        intent.removeExtra(EXTRA_WIDGET_TARGET_TITLE)
 
         val normalizedTargetId = targetId?.takeIf { it.isNotBlank() }
 
+        if (targetType == MusicWidgetReceiver.TARGET_TYPE_ARTIST) {
+            val artistTitle = targetTitle?.takeIf { it.isNotBlank() }
+            if (normalizedTargetId != null && (
+                    normalizedTargetId.startsWith("UC") ||
+                        normalizedTargetId.startsWith("FEmusic_library_privately_owned_artist") ||
+                        normalizedTargetId.startsWith("LA")
+                    )
+            ) {
+                navController.navigate(WidgetTargetRoute.Artist(normalizedTargetId).route)
+            } else if (normalizedTargetId != null || artistTitle != null) {
+                lifecycleScope.launch {
+                    val resolvedId = withContext(Dispatchers.IO) {
+                        normalizedTargetId?.let { database.artistBySpotifyId(it)?.id }
+                            ?: artistTitle?.let { database.artistByName(it)?.id }
+                            ?: artistTitle?.let { name ->
+                                val ytArtists = YouTube.search(name, YouTube.SearchFilter.FILTER_ARTIST)
+                                    .getOrNull()
+                                    ?.items
+                                    ?.filterIsInstance<ArtistItem>()
+                                    .orEmpty()
+                                ytArtists.firstOrNull { it.title.equals(name, ignoreCase = true) }?.id
+                                    ?: ytArtists.firstOrNull()?.id
+                            }
+                    }
+                    if (!resolvedId.isNullOrBlank()) {
+                        navController.navigate(WidgetTargetRoute.Artist(resolvedId).route)
+                    } else if (!artistTitle.isNullOrBlank()) {
+                        navController.navigate(SearchRoutes.resultRoute(artistTitle))
+                    }
+                }
+            }
+            return
+        }
+
         val targetRoute = when (targetType) {
-            PlaylistWidgetReceiver.TARGET_TYPE_LOCAL ->
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_LIKED ->
+                WidgetTargetRoute.SpotifyLikedSongs
+
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_PLAYLIST ->
+                normalizedTargetId?.let { WidgetTargetRoute.SpotifyPlaylist(it) }
+
+            MusicWidgetReceiver.TARGET_TYPE_SPOTIFY_ALBUM ->
+                normalizedTargetId?.let { WidgetTargetRoute.SpotifyAlbum(it) }
+
+            MusicWidgetReceiver.TARGET_TYPE_LOCAL ->
                 normalizedTargetId?.let { WidgetTargetRoute.LocalPlaylist(it) }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_ONLINE ->
+            MusicWidgetReceiver.TARGET_TYPE_ONLINE ->
                 normalizedTargetId?.let { WidgetTargetRoute.OnlinePlaylist(it) }
 
-            PlaylistWidgetReceiver.TARGET_TYPE_LIKED ->
+            MusicWidgetReceiver.TARGET_TYPE_LIKED ->
                 WidgetTargetRoute.LikedSongs
 
-            PlaylistWidgetReceiver.TARGET_TYPE_DOWNLOADED ->
+            MusicWidgetReceiver.TARGET_TYPE_DOWNLOADED ->
                 WidgetTargetRoute.DownloadedSongs
 
-            PlaylistWidgetReceiver.TARGET_TYPE_TOP ->
+            MusicWidgetReceiver.TARGET_TYPE_TOP ->
                 WidgetTargetRoute.TopSongs(normalizedTargetId ?: "50")
+
+            MusicWidgetReceiver.TARGET_TYPE_ALBUM ->
+                normalizedTargetId?.let { id ->
+                    if (id.startsWith("spotify:")) {
+                        WidgetTargetRoute.SpotifyAlbum(id.removePrefix("spotify:"))
+                    } else {
+                        WidgetTargetRoute.Album(id)
+                    }
+                }
 
             else -> null
         } ?: return
@@ -1692,3 +1837,217 @@ val LocalListenTogetherManager = staticCompositionLocalOf<com.metrolist.music.li
 val LocalChangelogState = staticCompositionLocalOf<MutableState<Boolean>> { error("No LocalChangelogState provided") }
 val LocalArtistNameAliases = staticCompositionLocalOf<Map<String, String>> { emptyMap() }
 val LocalIsPlayerExpanded = compositionLocalOf { false }
+
+@Composable
+private fun ProfileSidebarDrawerSheet(
+    accountName: String,
+    accountImageUrl: String?,
+    pureBlack: Boolean,
+    hasAvailableUpdate: Boolean,
+    onViewProfile: () -> Unit,
+    onAddAccount: () -> Unit,
+    onNavigate: (String) -> Unit,
+    onOpenUpdates: () -> Unit,
+) {
+    ModalDrawerSheet(
+        drawerShape = RectangleShape,
+        drawerContainerColor = if (pureBlack) Color(0xFF121212) else Color(0xFF1F1F1F),
+        drawerContentColor = Color.White,
+        drawerTonalElevation = 0.dp,
+        windowInsets = WindowInsets(0),
+        modifier =
+            Modifier
+                .fillMaxWidth(0.84f)
+                .widthIn(max = 320.dp)
+                .fillMaxHeight(),
+    ) {
+        Column(
+            modifier =
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top + WindowInsetsSides.Start))
+                    .verticalScroll(rememberScrollState()),
+        ) {
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = if (pureBlack) Color(0xFF1C1C1C) else Color(0xFF282828),
+                modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp),
+            ) {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onViewProfile)
+                                .padding(horizontal = 14.dp, vertical = 12.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(SpotifyColors.SurfaceHigh),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (accountImageUrl != null) {
+                                AsyncImage(
+                                    model = accountImageUrl,
+                                    contentDescription = stringResource(R.string.account),
+                                    contentScale = ContentScale.Crop,
+                                    modifier =
+                                        Modifier
+                                            .size(48.dp)
+                                            .clip(CircleShape),
+                                )
+                            } else {
+                                Icon(
+                                    painter = painterResource(R.drawable.account),
+                                    contentDescription = stringResource(R.string.account),
+                                    tint = Color.White,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = accountName.ifBlank { "Guest" },
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = stringResource(R.string.view_profile),
+                                color = SpotifyColors.TextSecondary,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    HorizontalDivider(
+                        color = Color.White.copy(alpha = 0.08f),
+                        thickness = 0.8.dp,
+                    )
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .clickable(onClick = onAddAccount)
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                    ) {
+                        Box(
+                            modifier =
+                                Modifier
+                                    .size(28.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFF3A3A3A)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.add),
+                                contentDescription = null,
+                                tint = SpotifyColors.TextSecondary,
+                                modifier = Modifier.size(18.dp),
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.width(14.dp))
+
+                        Text(
+                            text = stringResource(R.string.add_account),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            ProfileDrawerMenuItem(
+                iconRes = R.drawable.trending_up,
+                title = stringResource(R.string.listening_stats),
+                onClick = { onNavigate("stats") },
+            )
+            ProfileDrawerMenuItem(
+                iconRes = R.drawable.history,
+                title = stringResource(R.string.recents),
+                onClick = { onNavigate("history") },
+            )
+            ProfileDrawerMenuItem(
+                iconRes = R.drawable.notification,
+                title = stringResource(R.string.your_updates),
+                showUpdateDot = hasAvailableUpdate,
+                onClick = onOpenUpdates,
+            )
+            ProfileDrawerMenuItem(
+                iconRes = R.drawable.settings,
+                title = stringResource(R.string.settings_and_privacy),
+                onClick = { onNavigate("settings") },
+            )
+
+            Spacer(modifier = Modifier.windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom)))
+        }
+    }
+}
+
+@Composable
+private fun ProfileDrawerMenuItem(
+    iconRes: Int,
+    title: String,
+    showUpdateDot: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier =
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 15.dp),
+    ) {
+        Icon(
+            painter = painterResource(iconRes),
+            contentDescription = title,
+            tint = Color.White,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(modifier = Modifier.width(16.dp))
+        Text(
+            text = title,
+            color = Color.White,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        if (showUpdateDot) {
+            Box(
+                modifier =
+                    Modifier
+                        .size(8.dp)
+                        .clip(CircleShape)
+                        .background(Color(0xFF2E77D0)),
+            )
+        }
+    }
+}

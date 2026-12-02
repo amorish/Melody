@@ -41,10 +41,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalViewConfiguration
 import androidx.compose.ui.res.painterResource
@@ -171,17 +174,29 @@ fun AppNavigationBar(
     val viewConfiguration = LocalViewConfiguration.current
 
     val bottomColor = if (pureBlack) Color.Black else SpotifyColors.NavBarBottom
-    val backgroundBrush = Brush.verticalGradient(
-        0.0f to Color.Transparent,
-        0.28f to bottomColor.copy(alpha = 0.45f),
-        0.65f to bottomColor.copy(alpha = 0.88f),
-        1.0f to bottomColor,
-    )
+    val bottomInsetPx = with(LocalDensity.current) { WindowInsets.systemBars.getBottom(this).toFloat() }
 
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .background(backgroundBrush)
+            .drawBehind {
+                if (size.height <= 0f) return@drawBehind
+                val contentHeight = (size.height - bottomInsetPx).coerceAtLeast(1f)
+                // Keep the bottom ~75% of icons and labels in a rich dark/black fade,
+                // fading smoothly to completely transparent only above ~75% icon height.
+                val fadeEndY = (contentHeight * if (slimNav) 0.54f else 0.44f).coerceAtLeast(1f)
+                val backgroundBrush = Brush.verticalGradient(
+                    0.0f to Color.Transparent,
+                    0.22f to bottomColor.copy(alpha = 0.24f),
+                    0.48f to bottomColor.copy(alpha = 0.72f),
+                    0.72f to bottomColor.copy(alpha = 0.94f),
+                    1.0f to bottomColor,
+                    startY = 0f,
+                    endY = fadeEndY,
+                    tileMode = TileMode.Clamp,
+                )
+                drawRect(brush = backgroundBrush)
+            }
             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)),
     ) {
         Row(

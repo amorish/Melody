@@ -6,21 +6,27 @@
 package com.metrolist.music.ui.component.shimmer
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.R
 import com.metrolist.music.constants.GridItemSize
 import com.metrolist.music.constants.GridItemsSizeKey
 import com.metrolist.music.constants.GridThumbnailHeight
@@ -49,7 +55,8 @@ fun GridItemPlaceHolder(
                 .width(gridHeight)
         },
     ) {
-        Spacer(
+        Box(
+            contentAlignment = Alignment.Center,
             modifier =
             if (fillMaxWidth) {
                 Modifier.fillMaxWidth()
@@ -57,8 +64,15 @@ fun GridItemPlaceHolder(
                 Modifier.height(gridHeight)
             }.aspectRatio(1f)
                 .clip(thumbnailShape)
-                .background(MaterialTheme.colorScheme.onSurface),
-        )
+                .background(MaterialTheme.colorScheme.onSurface.copy(alpha = 0.35f)),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.small_icon),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.fillMaxSize(0.42f),
+            )
+        }
 
         Spacer(modifier = Modifier.height(6.dp))
 

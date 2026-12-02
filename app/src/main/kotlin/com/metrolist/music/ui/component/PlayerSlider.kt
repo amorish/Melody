@@ -5,21 +5,20 @@
 
 package com.metrolist.music.ui.component
 
-import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SliderColors
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.SliderState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.lerp
@@ -36,18 +35,16 @@ fun SpotifySliderThumb(
     isDragging: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
-    val thumbSize by animateDpAsState(
-        targetValue = if (isDragging) 14.dp else 12.dp,
-        label = "spotifySliderThumbSize",
+    // Animate radius in draw phase to avoid relayout overhead during smooth scrubbing
+    val thumbScale by animateFloatAsState(
+        targetValue = if (isDragging) 1f else 12f / 14f,
+        animationSpec = tween(durationMillis = 140, easing = FastOutSlowInEasing),
+        label = "spotifySliderThumbScale",
     )
-    Box(
-        modifier = modifier.size(14.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Box(
-            modifier = Modifier
-                .size(thumbSize)
-                .background(color = color, shape = CircleShape),
+    Canvas(modifier = modifier.size(14.dp)) {
+        drawCircle(
+            color = color,
+            radius = (size.minDimension / 2f) * thumbScale,
         )
     }
 }
@@ -65,13 +62,16 @@ fun PlayerSliderTrack(
     val inactiveTickColor = colors.inactiveTickColor
     val activeTickColor = colors.activeTickColor
     val valueRange = sliderState.valueRange
+    val tickFractions = remember(sliderState.steps) {
+        stepsToTickFractions(sliderState.steps)
+    }
     Canvas(
         modifier
             .fillMaxWidth()
             .height(trackHeight)
     ) {
         drawTrack(
-            stepsToTickFractions(sliderState.steps),
+            tickFractions,
             0f,
             calcFraction(
                 valueRange.start,

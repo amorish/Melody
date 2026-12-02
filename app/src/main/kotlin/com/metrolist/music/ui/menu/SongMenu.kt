@@ -73,6 +73,7 @@ import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.LocalSyncUtils
 import com.metrolist.music.R
 import com.metrolist.music.constants.EnableQobuzKey
+import com.metrolist.music.constants.HideListenTogetherKey
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.db.entities.ArtistEntity
@@ -159,6 +160,7 @@ fun SongMenu(
     var showYouTubeMatchDialog by rememberSaveable { mutableStateOf(false) }
 
     val qobuzEnabled by rememberPreference(EnableQobuzKey, defaultValue = false)
+    val hideListenTogether by rememberPreference(HideListenTogetherKey, defaultValue = false)
 
     // Resolve the Spotify match — either explicitly supplied or looked up via the YouTube ID
     val resolvedSpotifyMatch by produceState<com.metrolist.music.db.entities.SpotifyMatchEntity?>(
@@ -562,6 +564,76 @@ fun SongMenu(
             ),
     ) {
         item {
+            val downloadAction = when (download?.state) {
+                Download.STATE_COMPLETED -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.offline),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.remove_download),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            song.id,
+                            false,
+                        )
+                    },
+                )
+
+                Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> NewAction(
+                    icon = {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    },
+                    text = stringResource(R.string.downloading),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            song.id,
+                            false,
+                        )
+                    },
+                )
+
+                else -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.action_download),
+                    onClick = { downloadUtil.download(song) },
+                )
+            }
+            val detailsAction = NewAction(
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.info),
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                text = stringResource(R.string.details),
+                onClick = {
+                    onDismiss()
+                    bottomSheetPageState.show {
+                        ShowMediaInfo(song.id)
+                    }
+                },
+            )
+
             NewActionGrid(
                 actions =
                     listOf(
@@ -617,6 +689,8 @@ fun SongMenu(
                                 context.startActivity(Intent.createChooser(intent, null))
                             },
                         ),
+                        downloadAction,
+                        detailsAction,
                     ) + if (com.metrolist.spotify.Spotify.isAuthenticated()) {
                         listOf(
                             NewAction(
@@ -636,14 +710,14 @@ fun SongMenu(
                         emptyList()
                     },
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
-                columns = if (isGuest) 2 else 3,
+                columns = 3,
             )
         }
         item {
             Material3MenuGroup(
                 items =
                     listOfNotNull(
-                        if (listenTogetherManager != null && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) {
+                        if (!hideListenTogether && listenTogetherManager != null && listenTogetherManager.isInRoom && !listenTogetherManager.isHost) {
                             Material3MenuItemData(
                                 title = { Text(text = stringResource(R.string.suggest_to_host)) },
                                 icon = {
@@ -971,77 +1045,6 @@ fun SongMenu(
         item {
             Material3MenuGroup(
                 items =
-                    listOf(
-                        when (download?.state) {
-                            Download.STATE_COMPLETED -> {
-                                Material3MenuItemData(
-                                    title = {
-                                        Text(
-                                            text = stringResource(R.string.remove_download),
-                                        )
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.offline),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    },
-                                )
-                            }
-
-                            Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.downloading)) },
-                                    icon = {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    },
-                                    onClick = {
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            song.id,
-                                            false,
-                                        )
-                                    },
-                                )
-                            }
-
-                            else -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.action_download)) },
-                                    description = { Text(text = stringResource(R.string.download_desc)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.download),
-                                            contentDescription = null,
-                                        )
-                                    },
-                                    onClick = {
-                                        downloadUtil.download(song)
-                                    },
-                                )
-                            }
-                        },
-                    ),
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            Material3MenuGroup(
-                items =
                     buildList {
                         // Don't show "View Artist" for podcast episodes
                         if (!song.song.isEpisode) {
@@ -1190,24 +1193,6 @@ fun SongMenu(
                                                 }
                                             }
                                         }
-                                    }
-                                },
-                            ),
-                        )
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.details)) },
-                                description = { Text(text = stringResource(R.string.details_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.song_credits),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    onDismiss()
-                                    bottomSheetPageState.show {
-                                        ShowMediaInfo(song.id)
                                     }
                                 },
                             ),

@@ -84,6 +84,7 @@ import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.constants.HideListenTogetherKey
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.VarispeedKey
 import com.metrolist.music.listentogether.ConnectionState
@@ -141,6 +142,7 @@ fun PlayerMenu(
 
     val varispeedMode by rememberPreference(VarispeedKey, defaultValue = false)
     val qobuzEnabled by rememberPreference(com.metrolist.music.constants.EnableQobuzKey, defaultValue = false)
+    val hideListenTogether by rememberPreference(HideListenTogetherKey, defaultValue = false)
 
     val librarySong by database.song(mediaMetadata.id).collectAsStateWithLifecycle(initialValue = null)
     val coroutineScope = rememberCoroutineScope()
@@ -397,6 +399,74 @@ fun PlayerMenu(
     ) {
         item {
             val startingRadioText = stringResource(R.string.starting_radio)
+            val downloadAction = when (download?.state) {
+                Download.STATE_COMPLETED -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.offline),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.remove_download),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            mediaMetadata.id,
+                            false,
+                        )
+                    },
+                )
+
+                Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> NewAction(
+                    icon = {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(24.dp),
+                            strokeWidth = 2.dp,
+                        )
+                    },
+                    text = stringResource(R.string.downloading),
+                    onClick = {
+                        DownloadService.sendRemoveDownload(
+                            context,
+                            ExoDownloadService::class.java,
+                            mediaMetadata.id,
+                            false,
+                        )
+                    },
+                )
+
+                else -> NewAction(
+                    icon = {
+                        Icon(
+                            painter = painterResource(R.drawable.download),
+                            contentDescription = null,
+                            modifier = Modifier.size(28.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    },
+                    text = stringResource(R.string.action_download),
+                    onClick = { downloadUtil.download(mediaMetadata) },
+                )
+            }
+            val detailsAction = NewAction(
+                icon = {
+                    Icon(
+                        painter = painterResource(R.drawable.info),
+                        contentDescription = null,
+                        modifier = Modifier.size(28.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                },
+                text = stringResource(R.string.details),
+                onClick = {
+                    onShowDetailsDialog()
+                    onDismiss()
+                },
+            )
+
             NewActionGrid(
                 actions =
                     listOfNotNull(
@@ -406,7 +476,7 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.radio),
                                         contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(28.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 },
@@ -425,7 +495,7 @@ fun PlayerMenu(
                                 Icon(
                                     painter = painterResource(R.drawable.playlist_add),
                                     contentDescription = null,
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(28.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
@@ -437,7 +507,7 @@ fun PlayerMenu(
                                 Icon(
                                     painter = painterResource(R.drawable.link),
                                     contentDescription = null,
-                                    modifier = Modifier.size(32.dp),
+                                    modifier = Modifier.size(28.dp),
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                             },
@@ -459,6 +529,8 @@ fun PlayerMenu(
                                 onDismiss()
                             },
                         ),
+                        downloadAction,
+                        detailsAction,
                     ) + if (com.metrolist.spotify.Spotify.isAuthenticated()) {
                         listOf(
                             NewAction(
@@ -466,7 +538,7 @@ fun PlayerMenu(
                                     Icon(
                                         painter = painterResource(R.drawable.spotify),
                                         contentDescription = null,
-                                        modifier = Modifier.size(32.dp),
+                                        modifier = Modifier.size(28.dp),
                                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 },
@@ -616,269 +688,183 @@ fun PlayerMenu(
             )
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        if (!hideListenTogether || isListenTogetherGuest) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
-            Material3MenuGroup(
-                items =
-                    listOf(
-                        when (download?.state) {
-                            Download.STATE_COMPLETED -> {
-                                Material3MenuItemData(
-                                    title = {
-                                        Text(
-                                            text = stringResource(R.string.remove_download),
-                                        )
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.offline),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            mediaMetadata.id,
-                                            false,
-                                        )
-                                    },
+            item {
+                Material3MenuGroup(
+                    items =
+                        buildList {
+                            if (!hideListenTogether) {
+                                add(
+                                    Material3MenuItemData(
+                                        title = { Text(text = stringResource(R.string.listen_together)) },
+                                        icon = {
+                                            // Show a small badge when there are pending suggestions
+                                            Box {
+                                                Icon(
+                                                    painter = painterResource(R.drawable.group),
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(24.dp),
+                                                )
+                                                if (pendingSuggestions.isNotEmpty()) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(12.dp),
+                                                        color = MaterialTheme.colorScheme.primary,
+                                                        modifier =
+                                                            Modifier
+                                                                .offset(x = 8.dp, y = (-6).dp)
+                                                                .align(Alignment.TopEnd),
+                                                    ) {
+                                                        Text(
+                                                            text = pendingSuggestions.size.toString(),
+                                                            color = MaterialTheme.colorScheme.onPrimary,
+                                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                        )
+                                                    }
+                                                }
+                                            }
+                                        },
+                                        onClick = { showListenTogetherDialog = true },
+                                    ),
                                 )
                             }
-
-                            Download.STATE_QUEUED, Download.STATE_DOWNLOADING -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.downloading)) },
-                                    icon = {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(24.dp),
-                                            strokeWidth = 2.dp,
-                                        )
-                                    },
-                                    onClick = {
-                                        DownloadService.sendRemoveDownload(
-                                            context,
-                                            ExoDownloadService::class.java,
-                                            mediaMetadata.id,
-                                            false,
-                                        )
-                                    },
-                                )
-                            }
-
-                            else -> {
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.action_download)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.download),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        downloadUtil.download(mediaMetadata)
-                                    },
+                            if (isListenTogetherGuest) {
+                                add(
+                                    Material3MenuItemData(
+                                        title = { Text(text = stringResource(R.string.resync)) },
+                                        icon = {
+                                            Icon(
+                                                painter = painterResource(R.drawable.replay),
+                                                contentDescription = null,
+                                                modifier = Modifier.size(24.dp),
+                                            )
+                                        },
+                                        onClick = {
+                                            listenTogetherManager.requestSync()
+                                            onDismiss()
+                                        },
+                                    ),
                                 )
                             }
                         },
+                )
+            }
+        }
+
+        val moreItems = buildList {
+            if (resolvedSpotifyMatch != null && !qobuzEnabled) {
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.change_youtube_version)) },
+                        description = { Text(text = stringResource(R.string.change_youtube_version_desc)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.link),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            showYouTubeMatchDialog = true
+                        },
                     ),
-            )
+                )
+            }
+
+            if (qobuzEnabled) {
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.qobuz_match_override)) },
+                        description = {
+                            Text(text = stringResource(R.string.qobuz_match_override_description))
+                        },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.link),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            showQobuzMatchDialog = true
+                        },
+                    ),
+                )
+            }
+
+            if (isQueueTrigger != true) {
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.equalizer)) },
+                        description = { Text(text = stringResource(R.string.equalizer_desc)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.equalizer),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            navController.navigate("equalizer")
+                            onDismiss()
+                        },
+                    ),
+                )
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.system_equalizer)) },
+                        description = { Text(text = stringResource(R.string.system_equalizer_desc)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.graphic_eq),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            val audioSessionId = playerConnection.player.audioSessionId
+                            if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
+                                val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
+                                    putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
+                                    putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
+                                    putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
+                                }
+                                if (intent.resolveActivity(context.packageManager) != null) {
+                                    systemEqLauncher.launch(intent)
+                                }
+                            }
+                            onDismiss()
+                        },
+                    ),
+                )
+                add(
+                    Material3MenuItemData(
+                        title = { Text(text = stringResource(R.string.advanced)) },
+                        description = { Text(text = stringResource(R.string.advanced_desc)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.tune),
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                            )
+                        },
+                        onClick = {
+                            if (!varispeedMode) showPitchTempoDialog = true
+                            else showSpeedDialog = true
+                        },
+                    ),
+                )
+            }
         }
 
-        item { Spacer(modifier = Modifier.height(12.dp)) }
+        if (moreItems.isNotEmpty()) {
+            item { Spacer(modifier = Modifier.height(12.dp)) }
 
-        item {
-            Material3MenuGroup(
-                items =
-                    buildList {
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.listen_together)) },
-                                icon = {
-                                    // Show a small badge when there are pending suggestions
-                                    Box {
-                                        Icon(
-                                            painter = painterResource(R.drawable.group),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                        if (pendingSuggestions.isNotEmpty()) {
-                                            Surface(
-                                                shape = RoundedCornerShape(12.dp),
-                                                color = MaterialTheme.colorScheme.primary,
-                                                modifier =
-                                                    Modifier
-                                                        .offset(x = 8.dp, y = (-6).dp)
-                                                        .align(Alignment.TopEnd),
-                                            ) {
-                                                Text(
-                                                    text = pendingSuggestions.size.toString(),
-                                                    color = MaterialTheme.colorScheme.onPrimary,
-                                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                                    style = MaterialTheme.typography.labelSmall,
-                                                )
-                                            }
-                                        }
-                                    }
-                                },
-                                onClick = { showListenTogetherDialog = true },
-                            ),
-                        )
-                        if (isListenTogetherGuest) {
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.resync)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.replay),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        listenTogetherManager.requestSync()
-                                        onDismiss()
-                                    },
-                                ),
-                            )
-                        }
-                    },
-            )
-        }
-
-        item { Spacer(modifier = Modifier.height(12.dp)) }
-
-        item {
-            Material3MenuGroup(
-                items =
-                    buildList {
-                        if (resolvedSpotifyMatch != null && !qobuzEnabled) {
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.change_youtube_version)) },
-                                    description = { Text(text = stringResource(R.string.change_youtube_version_desc)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.link),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showYouTubeMatchDialog = true
-                                    },
-                                ),
-                            )
-                        }
-
-                        if (qobuzEnabled) {
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.qobuz_match_override)) },
-                                    description = {
-                                        Text(text = stringResource(R.string.qobuz_match_override_description))
-                                    },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.link),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        showQobuzMatchDialog = true
-                                    },
-                                ),
-                            )
-                        }
-
-
-                        add(
-                            Material3MenuItemData(
-                                title = { Text(text = stringResource(R.string.details)) },
-                                description = { Text(text = stringResource(R.string.details_desc)) },
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.song_credits),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(24.dp),
-                                    )
-                                },
-                                onClick = {
-                                    onShowDetailsDialog()
-                                    onDismiss()
-                                },
-                            ),
-                        )
-
-                        if (isQueueTrigger != true) {
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.equalizer)) },
-                                    description = { Text(text = stringResource(R.string.equalizer_desc)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.equalizer),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        navController.navigate("equalizer")
-                                        onDismiss()
-                                    },
-                                ),
-                            )
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.system_equalizer)) },
-                                    description = { Text(text = stringResource(R.string.system_equalizer_desc)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.graphic_eq),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        val audioSessionId = playerConnection.player.audioSessionId
-                                        if (audioSessionId != C.AUDIO_SESSION_ID_UNSET && audioSessionId > 0) {
-                                            val intent = Intent(AudioEffect.ACTION_DISPLAY_AUDIO_EFFECT_CONTROL_PANEL).apply {
-                                                putExtra(AudioEffect.EXTRA_AUDIO_SESSION, audioSessionId)
-                                                putExtra(AudioEffect.EXTRA_PACKAGE_NAME, context.packageName)
-                                                putExtra(AudioEffect.EXTRA_CONTENT_TYPE, AudioEffect.CONTENT_TYPE_MUSIC)
-                                            }
-                                            if (intent.resolveActivity(context.packageManager) != null) {
-                                                systemEqLauncher.launch(intent)
-                                            }
-                                        }
-                                        onDismiss()
-                                    },
-                                ),
-                            )
-                            add(
-                                Material3MenuItemData(
-                                    title = { Text(text = stringResource(R.string.advanced)) },
-                                    description = { Text(text = stringResource(R.string.advanced_desc)) },
-                                    icon = {
-                                        Icon(
-                                            painter = painterResource(R.drawable.tune),
-                                            contentDescription = null,
-                                            modifier = Modifier.size(24.dp),
-                                        )
-                                    },
-                                    onClick = {
-                                        if (!varispeedMode) showPitchTempoDialog = true
-                                        else showSpeedDialog = true
-                                    },
-                                ),
-                            )
-                        }
-                    },
-            )
+            item {
+                Material3MenuGroup(items = moreItems)
+            }
         }
     }
 }

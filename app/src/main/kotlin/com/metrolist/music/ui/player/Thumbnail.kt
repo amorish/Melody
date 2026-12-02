@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -122,6 +123,8 @@ data class MediaItemsData(
  * This function is marked as @Stable to indicate it produces stable results.
  * In landscape mode, uses the smaller dimension (height) to ensure square thumbnail fits.
  */
+private val PortraitThumbnailHorizontalPadding = 20.dp
+
 @Stable
 private fun calculateThumbnailDimensions(
     containerWidth: Dp,
@@ -131,10 +134,12 @@ private fun calculateThumbnailDimensions(
     isLandscape: Boolean = false
 ): ThumbnailDimensions {
     // In landscape, use height as the constraining dimension for a square thumbnail
+    val effectivePadding = if (isLandscape) horizontalPadding else PortraitThumbnailHorizontalPadding
+    val maxWidthSquare = (containerWidth - (effectivePadding * 2)).coerceAtLeast(120.dp)
     val effectiveSize = if (isLandscape) {
-        minOf(containerWidth, containerHeight) - (horizontalPadding * 2)
+        minOf(containerWidth, containerHeight) - (effectivePadding * 2)
     } else {
-        containerWidth - (horizontalPadding * 2)
+        minOf(maxWidthSquare, containerHeight).coerceAtLeast(80.dp)
     }
     return ThumbnailDimensions(
         itemWidth = containerWidth,
@@ -326,15 +331,29 @@ fun Thumbnail(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
+                .then(
+                    if (isLandscape) {
+                        Modifier
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .statusBarsPadding()
+                    }
+                )
                 .padding(32.dp)
                 .align(Alignment.Center),
         ) {
             error?.let { playbackError ->
-                PlaybackError(
-                    error = playbackError,
-                    isLoggedIn = isYouTubeLoggedIn,
-                    retry = playerConnection.player::prepare,
-                )
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = if (isLandscape) Modifier else Modifier.fillMaxWidth().heightIn(min = 240.dp),
+                ) {
+                    PlaybackError(
+                        error = playbackError,
+                        isLoggedIn = isYouTubeLoggedIn,
+                        retry = playerConnection.player::prepare,
+                    )
+                }
             }
         }
 
@@ -344,11 +363,11 @@ fun Thumbnail(
             enter = fadeIn(),
             exit = fadeOut(),
             modifier = Modifier
-                .fillMaxSize()
+                .then(if (isLandscape) Modifier.fillMaxSize() else Modifier.fillMaxWidth())
                 .then(if (!isLandscape) Modifier.statusBarsPadding() else Modifier),
         ) {
             Column(
-                modifier = Modifier.fillMaxSize(),
+                modifier = if (isLandscape) Modifier.fillMaxSize() else Modifier.fillMaxWidth(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = if (isLandscape) Arrangement.Center else Arrangement.Top
             ) {
@@ -362,6 +381,7 @@ fun Thumbnail(
                         onMoreClick = onMoreClick,
                         onPlayingFromClick = onPlayingFromClick,
                     )
+                    Spacer(modifier = Modifier.height(8.dp))
                 }
                 
                 // Thumbnail content
@@ -370,7 +390,7 @@ fun Thumbnail(
                     modifier = if (isLandscape) {
                         Modifier.weight(1f, false)
                     } else {
-                        Modifier.fillMaxSize()
+                        Modifier.fillMaxWidth()
                     }
                 ) {
                     // Calculate dimensions once per size change, considering landscape mode
@@ -403,7 +423,9 @@ fun Thumbnail(
                         modifier = if (isLandscape) {
                             Modifier.size(dimensions.thumbnailSize + (PlayerHorizontalPadding * 2))
                         } else {
-                            Modifier.fillMaxSize()
+                            Modifier
+                                .fillMaxWidth()
+                                .height(dimensions.thumbnailSize)
                         }
                     ) {
                         items(
@@ -429,6 +451,15 @@ fun Thumbnail(
                             )
                         }
                     }
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showSeekEffect,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier.align(Alignment.Center)
+                    ) {
+                        SeekEffectOverlay(seekDirection = seekDirection)
+                    }
                 }
             }
         }
@@ -439,15 +470,6 @@ fun Thumbnail(
                 delay(1000)
                 showSeekEffect = false
             }
-        }
-
-        AnimatedVisibility(
-            visible = showSeekEffect,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.Center)
-        ) {
-            SeekEffectOverlay(seekDirection = seekDirection)
         }
     }
 }
@@ -470,7 +492,7 @@ private fun ThumbnailHeader(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp)
+            .padding(horizontal = 8.dp, vertical = 2.dp)
     ) {
         if (onCollapse != null) {
             androidx.compose.material3.IconButton(
@@ -499,25 +521,25 @@ private fun ThumbnailHeader(
                         Modifier
                     },
                 )
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 2.dp),
         ) {
             val topLabel = when {
-                listenTogetherRoleState?.value == RoomRole.HOST -> "HOSTING LISTEN TOGETHER"
-                listenTogetherRoleState?.value == RoomRole.GUEST -> "LISTENING TOGETHER"
-                else -> stringResource(R.string.playing_from).uppercase()
+                listenTogetherRoleState?.value == RoomRole.HOST -> "Hosting Listen Together"
+                listenTogetherRoleState?.value == RoomRole.GUEST -> "Listening Together"
+                else -> stringResource(R.string.playing_from)
             }
             Text(
                 text = topLabel,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    fontSize = 10.sp,
-                    letterSpacing = 1.2.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontSize = 11.sp,
+                    letterSpacing = 0.sp,
+                    fontWeight = FontWeight.Normal,
                 ),
-                color = textColor.copy(alpha = 0.75f),
+                color = textColor.copy(alpha = 0.8f),
                 maxLines = 1,
             )
             val playingFrom = queueTitle ?: albumTitle ?: stringResource(R.string.now_playing)
-            Spacer(modifier = Modifier.height(2.dp))
+            Spacer(modifier = Modifier.height(1.dp))
             Text(
                 text = playingFrom,
                 style = MaterialTheme.typography.labelLarge.copy(
@@ -570,6 +592,8 @@ private fun ThumbnailItem(
     var skipMultiplier by remember { mutableIntStateOf(1) }
     var lastTapTime by remember { mutableLongStateOf(0L) }
 
+    val itemHorizontalPadding = if (isLandscape) PlayerHorizontalPadding else PortraitThumbnailHorizontalPadding
+
     Box(
         modifier = modifier
             .then(
@@ -578,10 +602,10 @@ private fun ThumbnailItem(
                 } else {
                     Modifier
                         .width(dimensions.itemWidth)
-                        .fillMaxSize()
+                        .height(dimensions.thumbnailSize)
                 }
             )
-            .padding(horizontal = PlayerHorizontalPadding)
+            .padding(horizontal = itemHorizontalPadding)
             .graphicsLayer {
                 // Render entire thumbnail item on separate hardware layer for smooth animations
                 compositingStrategy = CompositingStrategy.Offscreen

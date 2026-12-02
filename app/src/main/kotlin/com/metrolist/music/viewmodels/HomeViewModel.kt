@@ -685,7 +685,8 @@ class HomeViewModel @Inject constructor(
             }
 
             Timber.d("spotifyHome: top tracks from profile cache = ${profileTracks.size}")
-            val topTracks = if (hideExplicit) profileTracks.filter { !it.explicit } else profileTracks
+            val topTracks = (if (hideExplicit) profileTracks.filter { !it.explicit } else profileTracks)
+                .distinctBy { it.id }
             if (topTracks.isNotEmpty()) {
                 sections.add(SpotifyHomeSection(
                     title = "spotify_top_tracks",
@@ -698,7 +699,7 @@ class HomeViewModel @Inject constructor(
             }
 
             newReleasesResult.onSuccess { newReleases ->
-                val albums = newReleases.albums?.items.orEmpty()
+                val albums = newReleases.albums?.items.orEmpty().distinctBy { it.id }
                 if (albums.isNotEmpty()) {
                     sections.add(SpotifyHomeSection(
                         title = "spotify_new_releases",
@@ -718,15 +719,34 @@ class HomeViewModel @Inject constructor(
                 feed.sections.forEachIndexed { i, s ->
                     Timber.d("spotifyHome:   raw[$i] title='${s.title}' type=${s.typename} items=${s.items.size} totalCount=${s.totalCount}")
                 }
-                feed.sections.forEach { raw ->
-                    val converted = convertHomeSection(raw)
-                    if (converted == null) {
-                        Timber.d("spotifyHome: SKIPPED '${raw.title ?: "<no title>"}' (typename=${raw.typename})")
-                    } else {
-                        sections.add(converted)
-                        Timber.d("spotifyHome: ADDED '${converted.title}' type=${converted.type} items=${converted.playlists.size + converted.albums.size + converted.artists.size}")
+                val madeForPlaylistIds = feed.sections
+                    .flatMap { it.items }
+                    .filterIsInstance<SpotifyHomeFeedItem.Playlist>()
+                    .filter {
+                        !it.madeForUsername.isNullOrBlank() ||
+                            it.format.orEmpty().contains("mix", ignoreCase = true) ||
+                            it.format.orEmpty().contains("radio", ignoreCase = true)
                     }
+                    .map { it.id }
+                    .toSet()
+
+                val convertedSections = mergeFeedSectionsByTitle(feed.sections)
+                    .mapNotNull { raw ->
+                        convertHomeSection(raw).also { converted ->
+                            if (converted == null) {
+                                Timber.d("spotifyHome: SKIPPED '${raw.title ?: "<no title>"}' (typename=${raw.typename})")
+                            }
+                        }
+                    }
+
+                val normalizedSections = mergeAndNormalizeSpotifyHomeSections(
+                    sections = convertedSections,
+                    madeForPlaylistIds = madeForPlaylistIds,
+                )
+                normalizedSections.forEach { section ->
+                    Timber.d("spotifyHome: ADDED '${section.title}' type=${section.type} items=${section.itemCount()}")
                 }
+                sections.addAll(normalizedSections)
             }.onFailure { e ->
                 Timber.e(e, "spotifyHome: home() FAILED — ${e.javaClass.simpleName}: ${e.message}")
             }
@@ -744,13 +764,143 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
+     * Spotify's GQL `home` feed frequently emits multiple separate sections with identical
+     * titles (e.g. several "Made for you" radio/mix shelves of 1 card each).
+     * Merging by normalized title before type conversion consolidates duplicate rows early.
+     */
+    private fun mergeFeedSectionsByTitle(
+        rawSections: List<SpotifyHomeFeedSection>,
+    ): List<SpotifyHomeFeedSection> {
+        val grouped = linkedMapOf<String, SpotifyHomeFeedSection>()
+        for (raw in rawSections) {
+            val trimmedTitle = raw.title?.trim()?.takeIf { it.isNotEmpty() } ?: continue
+            if (raw.items.isEmpty()) continue
+            val key = trimmedTitle.lowercase()
+            val existing = grouped[key]
+            grouped[key] = if (existing == null) {
+                raw.copy(
+                    title = trimmedTitle,
+                    items = raw.items.distinctBy { it.uri },
+                )
+            } else {
+                existing.copy(
+                    items = (existing.items + raw.items).distinctBy { it.uri },
+                    totalCount = existing.totalCount + raw.totalCount,
+                )
+            }
+        }
+        return grouped.values.toList()
+    }
+
+    private fun mergeAndNormalizeSpotifyHomeSections(
+        sections: List<SpotifyHomeSection>,
+        madeForPlaylistIds: Set<String> = emptySet(),
+    ): List<SpotifyHomeSection> {
+        val mergedByTitleAndType = linkedMapOf<Pair<String, SectionType>, SpotifyHomeSection>()
+        for (section in sections) {
+            val deduped = section.dedupedItems()
+            if (deduped.itemCount() == 0) continue
+            val key = deduped.title.trim().lowercase() to deduped.type
+            val existing = mergedByTitleAndType[key]
+            mergedByTitleAndType[key] = existing?.mergeWith(deduped) ?: deduped
+        }
+
+        val working = mergedByTitleAndType.values.toMutableList()
+        val strayIndices = mutableListOf<Int>()
+        val strayPlaylists = mutableListOf<SpotifyPlaylist>()
+
+        working.forEachIndexed { index, section ->
+            if (isSingleItemRadioOrMixSection(section, madeForPlaylistIds)) {
+                strayIndices.add(index)
+                strayPlaylists.addAll(section.playlists)
+            }
+        }
+
+        if (strayPlaylists.isNotEmpty()) {
+            val madeForIndex = working.indexOfFirst {
+                it.type == SectionType.PLAYLISTS &&
+                    it.title.trim().equals("Made for you", ignoreCase = true)
+            }
+            if (madeForIndex >= 0) {
+                val existingMadeFor = working[madeForIndex]
+                working[madeForIndex] = existingMadeFor.copy(
+                    playlists = (existingMadeFor.playlists + strayPlaylists).distinctBy { it.id },
+                )
+                strayIndices.asReversed().forEach { working.removeAt(it) }
+            } else if (strayPlaylists.distinctBy { it.id }.size >= 2) {
+                val insertAt = strayIndices.first()
+                working[insertAt] = SpotifyHomeSection(
+                    title = "Made for you",
+                    type = SectionType.PLAYLISTS,
+                    playlists = strayPlaylists.distinctBy { it.id },
+                )
+                strayIndices.drop(1).asReversed().forEach { working.removeAt(it) }
+            }
+        }
+
+        // Drop any stray 1-item rows left after grouping so Home only renders multi-card shelves.
+        return working.filter { it.itemCount() >= 2 }
+    }
+
+    private fun isSingleItemRadioOrMixSection(
+        section: SpotifyHomeSection,
+        madeForPlaylistIds: Set<String>,
+    ): Boolean {
+        if (section.type != SectionType.PLAYLISTS || section.playlists.size != 1) return false
+        val normalizedTitle = section.title.trim().lowercase()
+        if (normalizedTitle == "made for you") return false
+        val playlist = section.playlists.first()
+        if (playlist.id in madeForPlaylistIds) return true
+        val playlistName = playlist.name.lowercase()
+        val ownerName = playlist.owner?.displayName?.trim().orEmpty()
+        return normalizedTitle.startsWith("more like") ||
+            normalizedTitle.startsWith("because you") ||
+            normalizedTitle.startsWith("based on") ||
+            normalizedTitle.startsWith("picked for") ||
+            normalizedTitle.contains("made for") ||
+            normalizedTitle.contains("mix") ||
+            normalizedTitle.contains("radio") ||
+            (ownerName.equals("Spotify", ignoreCase = true) && (
+                playlistName.contains("radio") ||
+                    playlistName.contains("mix") ||
+                    playlistName.contains("daylist") ||
+                    playlistName.contains("discover") ||
+                    playlistName.contains("release radar")
+                ))
+    }
+
+    private fun SpotifyHomeSection.itemCount(): Int =
+        when (type) {
+            SectionType.TRACKS -> tracks.size
+            SectionType.ARTISTS -> artists.size
+            SectionType.ALBUMS -> albums.size
+            SectionType.PLAYLISTS -> playlists.size
+        }
+
+    private fun SpotifyHomeSection.dedupedItems(): SpotifyHomeSection =
+        when (type) {
+            SectionType.TRACKS -> copy(tracks = tracks.distinctBy { it.id })
+            SectionType.ARTISTS -> copy(artists = artists.distinctBy { it.id })
+            SectionType.ALBUMS -> copy(albums = albums.distinctBy { it.id })
+            SectionType.PLAYLISTS -> copy(playlists = playlists.distinctBy { it.id })
+        }
+
+    private fun SpotifyHomeSection.mergeWith(other: SpotifyHomeSection): SpotifyHomeSection =
+        when (type) {
+            SectionType.TRACKS -> copy(tracks = (tracks + other.tracks).distinctBy { it.id })
+            SectionType.ARTISTS -> copy(artists = (artists + other.artists).distinctBy { it.id })
+            SectionType.ALBUMS -> copy(albums = (albums + other.albums).distinctBy { it.id })
+            SectionType.PLAYLISTS -> copy(playlists = (playlists + other.playlists).distinctBy { it.id })
+        }
+
+    /**
      * Converts a Spotify home-feed section (mixed types, Spotify-localized title)
      * into our [SpotifyHomeSection] model. Picks the dominant content type when
      * a section is heterogeneous and filters items to that type — Shorts sections
      * and episode-only sections are skipped (no title / not playable as tracks).
      */
     private fun convertHomeSection(feedSection: SpotifyHomeFeedSection): SpotifyHomeSection? {
-        val title = feedSection.title ?: return null
+        val title = feedSection.title?.trim()?.takeIf { it.isNotEmpty() } ?: return null
 
         val playlists = feedSection.items.filterIsInstance<SpotifyHomeFeedItem.Playlist>()
         val albums = feedSection.items.filterIsInstance<SpotifyHomeFeedItem.Album>()

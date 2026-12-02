@@ -549,10 +549,14 @@
     <string name="like">Like</string>
     <string name="not_playing">No song playing</string>
     <string name="tap_to_play">Tap to open Melody</string>
-    <string name="widget_description">Music player widget with playback controls</string>
+    <string name="widget_description">Resizable music player with playback controls and quick shortcuts</string>
     <string name="turntable_widget_description">Circular music widget with play and like controls</string>
-    <string name="widget_music_player">Music Player</string>
+    <string name="widget_music_player">Melody Player</string>
     <string name="widget_turntable">Turntable</string>
+    <string name="widget_melody_logo">Melody</string>
+    <string name="widget_idle_title">Start listening</string>
+    <string name="widget_idle_subtitle">Tap to explore music on Melody</string>
+    <string name="widget_recommended_for_you">Recommended for you</string>
 
     <!-- Music Recognizer Widget strings -->
     <string name="widget_recognizer_name">Music Recognizer</string>
@@ -1217,7 +1221,7 @@
     <string name="search_spotify_hint">What do you want to listen to?</string>
     <string name="browse_all">Browse all</string>
     <string name="recent_searches">Recent searches</string>
-    <string name="playing_from">PLAYING FROM</string>
+    <string name="playing_from">Playing from</string>
     <string name="follow">Follow</string>
     <string name="following">Following</string>
     <string name="top_result">Top result</string>
@@ -1231,4 +1235,33 @@
     <string name="show_lyrics">Show lyrics</string>
     <string name="loading_lyrics">Loading lyrics…</string>
     <string name="no_lyrics_found">No lyrics found</string>
+    <string name="view_profile">View profile</string>
+    <string name="add_account">Add account</string>
+    <string name="listening_stats">Listening stats</string>
+    <string name="recents">Recents</string>
+    <string name="your_updates">Your Updates</string>
+    <string name="settings_and_privacy">Settings and privacy</string>
+    <string name="remove_listen_together">Remove Listen Together</string>
+    <string name="remove_listen_together_desc">Hide Listen Together options across the app</string>
+    <string name="show_all">Show all</string>
+    <string name="find_in_playlist">Find in playlist</string>
+    <string name="sort">Sort</string>
+    <string name="recently_added">Recently added</string>
+    <string name="download">Download</string>
+    <string name="liked_songs_title">Liked Songs</string>
+    <string name="playlist_label">Playlist</string>
+    <string name="sort_by">Sort by</string>
+    <string name="sort_by_title">Title</string>
+    <string name="sort_by_album">Album</string>
+    <string name="lastfm_api_credentials">API credentials</string>
+    <string name="lastfm_api_credentials_desc">Configure a custom Last.fm API key and secret</string>
+    <string name="lastfm_api_key">API key</string>
+    <string name="lastfm_api_secret">API secret</string>
+    <string name="lastfm_api_credentials_hint">No built-in Last.fm API key in this build. Create a free API account at last.fm/api/account/create and enter your key and secret.</string>
+    <string name="lastfm_api_credentials_required">Please enter your Last.fm API key and secret</string>
+    <string name="lastfm_username_password_required">Please enter both username and password</string>
+    <string name="lastfm_custom_credentials_configured">Custom API credentials configured</string>
+    <string name="lastfm_builtin_credentials_configured">Using built-in API credentials</string>
+    <string name="lastfm_credentials_not_configured">Not configured — tap to add API key and secret</string>
+    <string name="lastfm_get_api_key">Get API key</string>
 </resources>

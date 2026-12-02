@@ -5,14 +5,20 @@
 
 package com.metrolist.music.ui.screens.library
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
 import com.metrolist.music.LocalNavController
 import com.metrolist.music.R
 import com.metrolist.music.constants.AlbumViewTypeKey
@@ -20,10 +26,8 @@ import com.metrolist.music.constants.ChipSortTypeKey
 import com.metrolist.music.constants.LibraryFilter
 import com.metrolist.music.constants.LibraryViewType
 import com.metrolist.music.constants.PlaylistViewTypeKey
-import com.metrolist.music.ui.component.ChipsRow
-import com.metrolist.music.ui.screens.library.local.LocalFilesScreen
+import com.metrolist.music.ui.component.SpotifyPillChip
 import com.metrolist.music.utils.rememberEnumPreference
-import androidx.navigation.NavController
 
 @Composable
 fun LibraryScreen() {
@@ -32,60 +36,57 @@ fun LibraryScreen() {
     var libraryViewType by rememberEnumPreference(AlbumViewTypeKey, LibraryViewType.GRID)
     var playlistViewType by rememberEnumPreference(PlaylistViewTypeKey, LibraryViewType.GRID)
 
+    val effectiveFilterType = when (filterType) {
+        LibraryFilter.PLAYLISTS, LibraryFilter.PODCASTS -> filterType
+        else -> LibraryFilter.LIBRARY
+    }
+
+    LaunchedEffect(filterType) {
+        if (filterType != effectiveFilterType) {
+            filterType = LibraryFilter.LIBRARY
+        }
+    }
+
     val filterContent = @Composable {
-        Row {
-            ChipsRow(
-                chips = listOf(
-                    LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
-                    LibraryFilter.SONGS to stringResource(R.string.filter_songs),
-                    LibraryFilter.ALBUMS to stringResource(R.string.filter_albums),
-                    LibraryFilter.ARTISTS to stringResource(R.string.filter_artists),
-                    LibraryFilter.PODCASTS to stringResource(R.string.filter_podcasts),
-                    LibraryFilter.LOCAL_FILES to stringResource(R.string.filter_local_files),
-                ),
-                currentValue = filterType,
-                onValueUpdate = {
-                    filterType = if (filterType == it) LibraryFilter.LIBRARY else it
-                },
-                modifier = Modifier.weight(1f),
-            )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 6.dp),
+        ) {
+            listOf(
+                LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),
+                LibraryFilter.PODCASTS to stringResource(R.string.filter_podcasts),
+            ).forEach { (value, label) ->
+                SpotifyPillChip(
+                    label = label,
+                    selected = effectiveFilterType == value,
+                    onClick = {
+                        filterType = if (effectiveFilterType == value) LibraryFilter.LIBRARY else value
+                    },
+                )
+            }
         }
     }
 
     Box(modifier = Modifier.fillMaxSize()) {
-        when (filterType) {
-            LibraryFilter.LIBRARY -> LibraryMixScreen(
-                navController = navController,
-                filterContent = filterContent,
-                viewType = libraryViewType,
-                onViewTypeChange = { libraryViewType = it },
-            )
+        when (effectiveFilterType) {
             LibraryFilter.PLAYLISTS -> LibraryPlaylistsScreen(
                 navController = navController,
                 filterContent = filterContent,
                 viewType = playlistViewType,
                 onViewTypeChange = { playlistViewType = it },
             )
-            LibraryFilter.SONGS -> LibrarySongsScreen(
-                navController,
-                { filterType = LibraryFilter.LIBRARY },
-            )
-            LibraryFilter.ALBUMS -> LibraryAlbumsScreen(
-                navController,
-                { filterType = LibraryFilter.LIBRARY },
-            )
-            LibraryFilter.ARTISTS -> LibraryArtistsScreen(
-                navController,
-                { filterType = LibraryFilter.LIBRARY },
-            )
             LibraryFilter.PODCASTS -> LibraryPodcastsScreen(
-                navController,
-                { filterType = LibraryFilter.LIBRARY },
+                navController = navController,
+                onDeselect = { filterType = LibraryFilter.LIBRARY },
             )
-
-            LibraryFilter.LOCAL_FILES -> LocalFilesScreen(
-                navController,
-                filterContent,
+            else -> LibraryMixScreen(
+                navController = navController,
+                filterContent = filterContent,
+                viewType = libraryViewType,
+                onViewTypeChange = { libraryViewType = it },
             )
         }
     }

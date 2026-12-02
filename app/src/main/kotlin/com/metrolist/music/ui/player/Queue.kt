@@ -7,6 +7,7 @@ package com.metrolist.music.ui.player
 
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.provider.Settings
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -100,10 +101,12 @@ import androidx.datastore.preferences.core.edit
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.exoplayer.source.ShuffleOrder.DefaultShuffleOrder
+import com.metrolist.music.BuildConfig
 import com.metrolist.music.LocalNavController
 import com.metrolist.music.LocalListenTogetherManager
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.constants.EnableGoogleCastKey
 import com.metrolist.music.constants.ListItemHeight
 import com.metrolist.music.constants.PlayerBackgroundStyle
 import com.metrolist.music.constants.QueueEditLockKey
@@ -267,105 +270,85 @@ fun Queue(
         },
         collapsedContent = {
             if (useNewPlayerDesign) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 24.dp, vertical = 10.dp)
-                            .windowInsetsPadding(
-                                WindowInsets.systemBars.only(
-                                    WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
-                                ),
-                            ),
-                ) {
-                    CastButton(
-                        tintColor = if (isCasting) SpotifyColors.Green else TextBackgroundColor.copy(alpha = 0.85f),
-                        modifier = Modifier.size(36.dp),
-                    )
-
+                if (state.collapsedBound > 0.dp) {
+                    val enableGoogleCast by rememberPreference(EnableGoogleCastKey, defaultValue = true)
                     Row(
+                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable(enabled = !isListenTogetherGuest) {
-                                if (sleepTimerEnabled) {
-                                    playerConnection.service.sleepTimer?.clear()
-                                } else {
-                                    showSleepTimerDialog = true
-                                }
-                            }
-                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                        modifier =
+                            Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp, vertical = 10.dp)
+                                .windowInsetsPadding(
+                                    WindowInsets.systemBars.only(
+                                        WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
+                                    ),
+                                ),
                     ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.bedtime),
-                            contentDescription = stringResource(R.string.sleep_timer),
-                            modifier = Modifier.size(20.dp),
-                            tint = when {
-                                isListenTogetherGuest -> TextBackgroundColor.copy(alpha = 0.35f)
-                                sleepTimerEnabled -> SpotifyColors.Green
-                                else -> TextBackgroundColor.copy(alpha = 0.8f)
-                            },
-                        )
-                        if (sleepTimerEnabled) {
-                            Spacer(Modifier.width(4.dp))
-                            Text(
-                                text = makeTimeString(sleepTimerTimeLeft),
-                                color = SpotifyColors.Green,
-                                fontSize = 11.sp,
-                                maxLines = 1,
+                        if (BuildConfig.CAST_AVAILABLE && enableGoogleCast) {
+                            CastButton(
+                                tintColor = if (isCasting) SpotifyColors.Green else TextBackgroundColor.copy(alpha = 0.85f),
+                                modifier = Modifier.size(36.dp),
                             )
-                        }
-                    }
-
-                    IconButton(
-                        onClick = { onToggleLyrics() },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.lyrics),
-                            contentDescription = stringResource(R.string.lyrics),
-                            modifier = Modifier.size(22.dp),
-                            tint = if (showInlineLyrics) SpotifyColors.Green else TextBackgroundColor.copy(alpha = 0.8f),
-                        )
-                    }
-
-                    IconButton(
-                        onClick = {
-                            mediaMetadata?.let { meta ->
-                                val intent = Intent().apply {
-                                    action = Intent.ACTION_SEND
-                                    type = "text/plain"
-                                    putExtra(
-                                        Intent.EXTRA_TEXT,
-                                        "https://music.youtube.com/watch?v=${meta.id}",
-                                    )
-                                }
-                                context.startActivity(Intent.createChooser(intent, null))
+                        } else {
+                            IconButton(
+                                onClick = {
+                                    runCatching {
+                                        context.startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                                    }
+                                },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.cast),
+                                    contentDescription = stringResource(R.string.google_cast),
+                                    modifier = Modifier.size(22.dp),
+                                    tint = TextBackgroundColor.copy(alpha = 0.85f),
+                                )
                             }
-                        },
-                        enabled = mediaMetadata != null,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.share),
-                            contentDescription = null,
-                            modifier = Modifier.size(20.dp),
-                            tint = TextBackgroundColor.copy(alpha = 0.8f),
-                        )
-                    }
+                        }
 
-                    IconButton(
-                        onClick = { state.expandSoft() },
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.queue_music),
-                            contentDescription = stringResource(R.string.queue),
-                            modifier = Modifier.size(22.dp),
-                            tint = TextBackgroundColor.copy(alpha = 0.85f),
-                        )
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    mediaMetadata?.let { meta ->
+                                        val intent = Intent().apply {
+                                            action = Intent.ACTION_SEND
+                                            type = "text/plain"
+                                            putExtra(
+                                                Intent.EXTRA_TEXT,
+                                                "https://music.youtube.com/watch?v=${meta.id}",
+                                            )
+                                        }
+                                        context.startActivity(Intent.createChooser(intent, null))
+                                    }
+                                },
+                                enabled = mediaMetadata != null,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.share),
+                                    contentDescription = stringResource(R.string.share),
+                                    modifier = Modifier.size(20.dp),
+                                    tint = TextBackgroundColor.copy(alpha = 0.85f),
+                                )
+                            }
+
+                            IconButton(
+                                onClick = { state.expandSoft() },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.queue_music),
+                                    contentDescription = stringResource(R.string.queue),
+                                    modifier = Modifier.size(22.dp),
+                                    tint = TextBackgroundColor.copy(alpha = 0.85f),
+                                )
+                            }
+                        }
                     }
                 }
             } else {

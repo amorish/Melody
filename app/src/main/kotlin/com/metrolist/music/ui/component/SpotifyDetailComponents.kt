@@ -86,6 +86,45 @@ fun spotifyHeaderGradient(topColor: Color, baseColor: Color = SpotifyColors.Back
         ),
     )
 
+fun spotifyLikedHeaderGradient(baseColor: Color = SpotifyColors.Background): Brush =
+    Brush.verticalGradient(
+        colorStops = arrayOf(
+            0.0f to Color(0xFF233D6E),
+            0.55f to Color(0xFF141D33),
+            1.0f to baseColor,
+        ),
+    )
+
+@Composable
+fun SpotifyCircularBackButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onLongClick: () -> Unit = {},
+    containerColor: Color = Color.Black.copy(alpha = 0.36f),
+    contentColor: Color = Color.White,
+) {
+    IconButton(
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = modifier,
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .background(containerColor),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.arrow_back),
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
+}
+
 @Composable
 fun SpotifyPlayCircleButton(
     onClick: () -> Unit,
@@ -101,7 +140,7 @@ fun SpotifyPlayCircleButton(
             .clickable(enabled = enabled, onClick = onClick),
     ) {
         Icon(
-            painter = painterResource(R.drawable.play),
+            painter = painterResource(R.drawable.ic_widget_play),
             contentDescription = stringResource(R.string.play),
             tint = Color.Black,
             modifier = Modifier.size(28.dp),

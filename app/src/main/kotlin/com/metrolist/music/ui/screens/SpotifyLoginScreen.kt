@@ -79,6 +79,7 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.datastore.preferences.core.edit
 import androidx.navigation.NavController
 import androidx.webkit.WebSettingsCompat
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.metrolist.music.R
 import com.metrolist.music.constants.EnableSpotifyKey
@@ -144,6 +145,67 @@ internal fun extractHost(url: String?): String? =
         ?.substringBefore(":")
         ?.lowercase()
         ?.takeIf { it.isNotEmpty() }
+
+internal fun isSpotifyHost(host: String?): Boolean =
+    host == "spotify.com" || host?.endsWith(".spotify.com") == true
+
+/**
+ * Prevents Android WebView from exposing the app's package name in `X-Requested-With` on
+ * Spotify's `/login/code/send` endpoint (Meld 0.9.2.2 hotfix). Falls back from header allowlist
+ * removal to document-start / page-start JS `XMLHttpRequest` override when unsupported.
+ */
+private fun installRequestedWithOverride(webView: WebView): String =
+    when {
+        WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST) -> {
+            @Suppress("DEPRECATION")
+            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(webView.settings, emptySet())
+            "removed"
+        }
+
+        WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT) -> {
+            WebViewCompat.addDocumentStartJavaScript(
+                webView,
+                REQUESTED_WITH_OVERRIDE_JS,
+                setOf("https://*.spotify.com"),
+            )
+            "documentStart"
+        }
+
+        else -> REQUESTED_WITH_ON_PAGE_STARTED
+    }
+
+private const val REQUESTED_WITH_ON_PAGE_STARTED = "pageStarted"
+
+private const val REQUESTED_WITH_OVERRIDE_JS = """
+(() => {
+  if (window.__meldRequestedWith) return;
+  window.__meldRequestedWith = true;
+  const value = 'XMLHttpRequest';
+  const sameOrigin = (url) => {
+    try { return new URL(url, location.href).origin === location.origin; } catch (e) { return false; }
+  };
+  const originalFetch = window.fetch;
+  window.fetch = function (input, init) {
+    const request = new Request(input, init);
+    if (!sameOrigin(request.url) || request.headers.has('X-Requested-With')) return originalFetch.call(this, request);
+    const headers = new Headers(request.headers);
+    headers.set('X-Requested-With', value);
+    return originalFetch.call(this, new Request(request, { headers }));
+  };
+  const open = XMLHttpRequest.prototype.open;
+  const send = XMLHttpRequest.prototype.send;
+  XMLHttpRequest.prototype.open = function (method, url) {
+    this.__meldSameOrigin = sameOrigin(url);
+    return open.apply(this, arguments);
+  };
+  XMLHttpRequest.prototype.send = function () {
+    if (this.__meldSameOrigin) {
+      try { this.setRequestHeader('X-Requested-With', value); } catch (e) {}
+    }
+    return send.apply(this, arguments);
+  };
+})();
+"""
 
 /**
  * Builds a consistent User-Agent from Chromium WebView's real default User-Agent so HTTP
@@ -684,9 +746,9 @@ private fun createConfiguredSpotifyWebView(
         settings.setSupportMultipleWindows(true)
         settings.userAgentString = buildSpotifyWebViewUserAgent(defaultUserAgent, initialUrl)
 
-        @Suppress("DEPRECATION")
-        if (WebViewFeature.isFeatureSupported(WebViewFeature.REQUESTED_WITH_HEADER_ALLOW_LIST)) {
-            WebSettingsCompat.setRequestedWithHeaderOriginAllowList(settings, emptySet())
+        val requestedWithMode = installRequestedWithOverride(this)
+        if (!isPopup) {
+            BrokenLogin.i(bl, "requestedWith", BrokenLogin.kv("mode" to requestedWithMode))
         }
 
         val webViewRef = this
@@ -799,6 +861,9 @@ private fun createConfiguredSpotifyWebView(
 
         webViewClient = object : WebViewClient() {
             override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+                if (requestedWithMode == REQUESTED_WITH_ON_PAGE_STARTED && isSpotifyHost(extractHost(url))) {
+                    view?.evaluateJavascript(REQUESTED_WITH_OVERRIDE_JS, null)
+                }
                 onLoadingChanged(true)
                 Timber.d("SpotifyLogin: page started: $url")
                 BrokenLogin.i(bl, "page.started", BrokenLogin.kv("url" to BrokenLogin.shortUrl(url)))
@@ -924,7 +989,17 @@ private fun createConfiguredSpotifyWebView(
                 if (view != null && request.isForMainFrame) {
                     val targetUa = buildSpotifyWebViewUserAgent(defaultUserAgent, requestUrl)
                     if (view.settings.userAgentString != targetUa) {
+                        BrokenLogin.i(
+                            bl,
+                            "userAgent.switch",
+                            BrokenLogin.kv(
+                                "host" to request.url?.host,
+                                "userAgent" to BrokenLogin.shortUrl(targetUa, 110),
+                            ),
+                        )
                         view.settings.userAgentString = targetUa
+                        view.loadUrl(requestUrl)
+                        return true
                     }
                 }
 

@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -30,6 +31,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
@@ -85,8 +87,11 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.metrolist.music.LocalNavController
@@ -152,6 +157,7 @@ import com.metrolist.music.ui.component.LocalBottomSheetPageState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
 import com.metrolist.music.ui.component.NavigationTitle
+import com.metrolist.music.ui.component.PlayingIndicatorBox
 import com.metrolist.music.ui.component.RandomizeGridItem
 import com.metrolist.music.ui.component.SpotifyAlbumSectionRow
 import com.metrolist.music.ui.component.SpotifyArtistSectionRow
@@ -654,6 +660,104 @@ fun DailyDiscoverCard(
                     )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun RecentsSongCard(
+    song: Song,
+    isActive: Boolean,
+    isPlaying: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val artistNameAliases = LocalArtistNameAliases.current
+    val artistSeparator = " ${stringResource(R.string.and)} "
+    val artistsText = remember(song.id, song.orderedArtists, artistNameAliases, artistSeparator) {
+        song.orderedArtists.joinToArtistString(artistSeparator) {
+            ArtistNameAliases.resolve(artistNameAliases, it.id, it.name)
+        }
+    }
+    var imageLoaded by remember(song.id, song.song.thumbnailUrl) { mutableStateOf(false) }
+
+    Column(
+        modifier = modifier
+            .width(124.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .combinedClickable(
+                onClick = onClick,
+                onLongClick = onLongClick,
+            )
+            .padding(bottom = 4.dp),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(124.dp)
+                .clip(RoundedCornerShape(6.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainer),
+        ) {
+            if (!imageLoaded) {
+                Icon(
+                    painter = painterResource(R.drawable.small_icon),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                    modifier = Modifier.size(44.dp),
+                )
+            }
+
+            AsyncImage(
+                model = ImageRequest.Builder(LocalContext.current)
+                    .data(song.song.thumbnailUrl?.resize(544, 544))
+                    .memoryCachePolicy(CachePolicy.ENABLED)
+                    .diskCachePolicy(CachePolicy.ENABLED)
+                    .networkCachePolicy(CachePolicy.ENABLED)
+                    .build(),
+                contentDescription = song.song.title,
+                contentScale = ContentScale.Crop,
+                onSuccess = { imageLoaded = true },
+                onError = { imageLoaded = false },
+                modifier = Modifier.fillMaxSize(),
+            )
+
+            PlayingIndicatorBox(
+                isActive = isActive,
+                playWhenReady = isPlaying,
+                color = Color.White,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        color = Color.Black.copy(alpha = 0.4f),
+                        shape = RoundedCornerShape(6.dp),
+                    ),
+            )
+        }
+
+        Spacer(modifier = Modifier.height(8.dp))
+
+        Text(
+            text = song.song.title,
+            style = MaterialTheme.typography.bodyMedium.copy(
+                fontWeight = FontWeight.SemiBold,
+                lineHeight = 18.sp,
+            ),
+            color = if (isActive) SpotifyColors.Green else MaterialTheme.colorScheme.onBackground,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+
+        if (artistsText.isNotBlank()) {
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = artistsText,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -2476,90 +2580,93 @@ fun HomeScreen(
                         }
                         HomeSection.RecentlyPlayed -> {
                                 recentlyPlayed?.takeIf { it.isNotEmpty() }?.let { songs ->
-                                    val recentTitle = viewModel.context.getString(R.string.recently_played)
+                                    val distinctSongs = songs.distinctBy { it.id }
                                     item(key = "recently_played_title") {
-                                        NavigationTitle(
-                                            title = recentTitle,
-                                            modifier = Modifier.animateItem(),
-                                            onPlayAllClick = {
-                                                playerConnection.playQueue(
-                                                    ListQueue(
-                                                        title = recentTitle,
-                                                        items = songs.distinctBy { it.id }.map { it.toMediaItem() }
-                                                    )
-                                                )
-                                            }
-                                        )
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                                .padding(horizontal = 16.dp, vertical = 10.dp)
+                                                .animateItem(),
+                                        ) {
+                                            Text(
+                                                text = stringResource(R.string.recents),
+                                                style = MaterialTheme.typography.titleLarge.copy(
+                                                    fontSize = 21.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.3).sp,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onBackground,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.weight(1f),
+                                            )
+                                            Text(
+                                                text = stringResource(R.string.show_all),
+                                                style = MaterialTheme.typography.labelLarge.copy(
+                                                    fontSize = 13.sp,
+                                                    fontWeight = FontWeight.SemiBold,
+                                                ),
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(6.dp))
+                                                    .clickable { navController.navigate("history") }
+                                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                                            )
+                                        }
                                     }
 
                                     item(key = "recently_played_list") {
-                                        val rows = if (songs.size > 6) 2 else 1
-                                        LazyHorizontalGrid(
-                                            state = rememberLazyGridState(),
-                                            rows = GridCells.Fixed(rows),
-                                            contentPadding = WindowInsets.systemBars.only(WindowInsetsSides.Horizontal)
-                                                .asPaddingValues(),
+                                        val recentsTitle = stringResource(R.string.recents)
+                                        val queueMediaItems = remember(distinctSongs) {
+                                            distinctSongs.map { it.toMediaItem() }
+                                        }
+                                        LazyRow(
+                                            contentPadding = PaddingValues(horizontal = 16.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                                             modifier = Modifier
                                                 .fillMaxWidth()
-                                                .height(ListItemHeight * rows)
-                                                .animateItem()
+                                                .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
+                                                .animateItem(),
                                         ) {
                                             items(
-                                                items = songs.distinctBy { it.id },
+                                                items = distinctSongs,
                                                 key = { "rp_${it.id}" }
                                             ) { originalSong ->
                                                 val song by database.song(originalSong.id)
                                                     .collectAsStateWithLifecycle(initialValue = originalSong)
+                                                val currentSong = song ?: originalSong
 
-                                                SongListItem(
-                                                    song = song!!,
-                                                    showInLibraryIcon = true,
-                                                    isActive = song!!.id == mediaMetadata?.id,
+                                                RecentsSongCard(
+                                                    song = currentSong,
+                                                    isActive = currentSong.id == mediaMetadata?.id,
                                                     isPlaying = isPlaying,
-                                                    isSwipeable = false,
-                                                    trailingContent = {
-                                                        IconButton(
-                                                            onClick = {
-                                                                menuState.show {
-                                                                    SongMenu(
-                                                                        originalSong = song!!,
-                                                                        onDismiss = menuState::dismiss
+                                                    onClick = {
+                                                        if (!isListenTogetherGuest) {
+                                                            if (currentSong.id == mediaMetadata?.id) {
+                                                                playerConnection.togglePlayPause()
+                                                            } else {
+                                                                playerConnection.playQueue(
+                                                                    ListQueue(
+                                                                        title = recentsTitle,
+                                                                        items = queueMediaItems,
+                                                                        startIndex = distinctSongs.indexOfFirst { it.id == currentSong.id }.coerceAtLeast(0),
                                                                     )
-                                                                }
+                                                                )
                                                             }
-                                                        ) {
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.more_vert),
-                                                                contentDescription = null
+                                                        }
+                                                    },
+                                                    onLongClick = {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                        menuState.show {
+                                                            SongMenu(
+                                                                originalSong = currentSong,
+                                                                onDismiss = menuState::dismiss,
                                                             )
                                                         }
                                                     },
-                                                    modifier = Modifier
-                                                        .width(horizontalLazyGridItemWidth)
-                                                        .combinedClickable(
-                                                            onClick = {
-                                                                if (song!!.id == mediaMetadata?.id) {
-                                                                    playerConnection.togglePlayPause()
-                                                                } else {
-                                                                    playerConnection.playQueue(
-                                                                        ListQueue(
-                                                                            title = recentTitle,
-                                                                            items = songs.map { it.toMediaItem() },
-                                                                            startIndex = songs.indexOfFirst { it.id == song!!.id }.coerceAtLeast(0)
-                                                                        )
-                                                                    )
-                                                                }
-                                                            },
-                                                            onLongClick = {
-                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                menuState.show {
-                                                                    SongMenu(
-                                                                        originalSong = song!!,
-                                                                        onDismiss = menuState::dismiss
-                                                                    )
-                                                                }
-                                                            }
-                                                        )
                                                 )
                                             }
                                         }
