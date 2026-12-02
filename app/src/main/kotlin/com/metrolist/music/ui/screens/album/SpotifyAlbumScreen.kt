@@ -50,6 +50,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
@@ -71,6 +72,8 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.isOfflineErrorText
 import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
 import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -90,6 +93,7 @@ fun SpotifyAlbumScreen(
     scrollBehavior: TopAppBarScrollBehavior,
     viewModel: SpotifyAlbumViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val database = LocalDatabase.current
 
@@ -269,23 +273,10 @@ fun SpotifyAlbumScreen(
 
             if (error != null) {
                 item(key = "error") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = error ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.retry() },
-                        ) {
-                            Text(stringResource(R.string.retry_button))
-                        }
-                    }
+                    SpotifyErrorState(
+                        isOffline = isOfflineErrorText(context, error),
+                        onRetry = { viewModel.retry() },
+                    )
                 }
             }
 

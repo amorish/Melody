@@ -464,7 +464,7 @@ fun LastFMSettings(
                             }
                         }
                     },
-                    icon = painterResource(R.drawable.music_note)
+                    icon = painterResource(R.drawable.lastfm)
                 ),
                 Material3SettingsItem(
                     title = { Text(stringResource(R.string.lastfm_api_credentials)) },

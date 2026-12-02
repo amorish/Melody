@@ -6,7 +6,12 @@
 package com.metrolist.music.ui.screens.playlist
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,7 +37,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -42,10 +46,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -63,18 +64,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -97,16 +99,25 @@ import com.metrolist.music.LocalSyncUtils
 import com.metrolist.music.R
 import com.metrolist.music.constants.AppBarHeight
 import com.metrolist.music.constants.HideExplicitKey
+import com.metrolist.music.constants.SpotifySortType
 import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.db.entities.PlaylistEntity
 import com.metrolist.music.db.entities.PlaylistSongMap
 import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.playback.queues.YouTubePlaylistQueue
+import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.ExpandableText
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
+import com.metrolist.music.ui.component.SpotifyCircularBackButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
+import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
+import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
 import com.metrolist.music.ui.component.YouTubeListItem
+import com.metrolist.music.ui.component.isOfflineErrorText
+import com.metrolist.music.ui.component.rememberPullDownSearchConnection
 import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
 import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.YouTubePlaylistMenu
@@ -121,7 +132,6 @@ import com.metrolist.music.viewmodels.OnlinePlaylistViewModel
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import androidx.compose.ui.focus.focusRequester
 import androidx.compose.runtime.saveable.listSaver
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -131,6 +141,7 @@ fun OnlinePlaylistScreen(
     viewModel: OnlinePlaylistViewModel = hiltViewModel(),
 ) {
     val menuState = LocalMenuState.current
+    val context = LocalContext.current
     val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -153,18 +164,36 @@ fun OnlinePlaylistScreen(
 
     val lazyListState = rememberLazyListState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
-    var isSearching by rememberSaveable { mutableStateOf(false) }
+    var isSearchBarRevealed by rememberSaveable { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
+    var sortType by rememberSaveable { mutableStateOf(SpotifySortType.ORIGINAL) }
+    var sortDescending by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue()) }
+    val showSearchSortRow = isSearchBarRevealed || query.text.isNotEmpty()
+
+    val sortedSongs =
+        remember(songs, sortType, sortDescending) {
+            val sorted =
+                when (sortType) {
+                    SpotifySortType.ORIGINAL -> songs
+                    SpotifySortType.NAME -> songs.sortedBy { it.title.lowercase() }
+                    SpotifySortType.ARTIST -> songs.sortedBy { it.artists.firstOrNull()?.name?.lowercase().orEmpty() }
+                    SpotifySortType.DURATION -> songs.sortedBy { it.duration ?: 0 }
+                }
+            if (sortDescending) sorted.reversed() else sorted
+        }
 
     val filteredSongs =
-        remember(songs, query) {
+        remember(sortedSongs, query) {
             if (query.text.isEmpty()) {
-                songs.mapIndexed { i, s -> i to s }
+                sortedSongs
             } else {
-                songs.mapIndexed { i, s -> i to s }.filter {
-                    it.second.title.contains(query.text, true) ||
-                        it.second.artists.fastAny { a -> a.name.contains(query.text, true) }
+                sortedSongs.filter {
+                    it.title.contains(query.text, true) ||
+                        it.artists.fastAny { a -> a.name.contains(query.text, true) }
                 }
             }
         }
@@ -184,38 +213,37 @@ fun OnlinePlaylistScreen(
         selection.clear()
     }
 
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) { if (isSearching) focusRequester.requestFocus() }
-
     LaunchedEffect(filteredSongs) {
         selection.fastForEachReversed { songId ->
-            if (filteredSongs.find { it.second.id == songId } == null) {
+            if (filteredSongs.find { it.id == songId } == null) {
                 selection.remove(songId)
             }
         }
     }
 
-    if (isSearching) {
+    if (query.text.isNotEmpty()) {
         BackHandler {
-            isSearching = false
             query = TextFieldValue()
+            focusManager.clearFocus()
         }
     } else if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
     }
 
     val density = LocalDensity.current
-    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
+    val headerScrollThresholdPx = remember(density, showSearchSortRow) {
+        with(density) { (if (showSearchSortRow) 240.dp else 184.dp).roundToPx() }
+    }
     val isScrolledPastHeader by remember {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 0 ||
                 lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
         }
     }
-    val showSolidTopBar = inSelectMode || isSearching || isScrolledPastHeader || playlist == null || songs.isEmpty()
+    val showSolidTopBar = inSelectMode || isScrolledPastHeader || playlist == null || songs.isEmpty()
     val topAppBarContainerColor by animateColorAsState(
         targetValue = if (showSolidTopBar) {
-            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+            SpotifyColors.Background.copy(alpha = 0.96f)
         } else {
             Color.Transparent
         },
@@ -225,6 +253,15 @@ fun OnlinePlaylistScreen(
         targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
         label = "topAppBarContentColor",
     )
+    val backButtonContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) Color.Transparent else Color.Black.copy(alpha = 0.36f),
+        label = "onlineBackButtonColor",
+    )
+    val revealNestedScrollConnection = rememberPullDownSearchConnection(
+        lazyListState = lazyListState,
+        isSearchRowVisible = showSearchSortRow,
+        onReveal = { isSearchBarRevealed = true },
+    )
 
     Box(Modifier.fillMaxSize()) {
         LazyColumn(
@@ -233,6 +270,9 @@ fun OnlinePlaylistScreen(
                 .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                 .union(WindowInsets.ime)
                 .asPaddingValues(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(revealNestedScrollConnection),
         ) {
             if (playlist == null || songs.isEmpty()) {
                 if (isLoading) {
@@ -249,24 +289,11 @@ fun OnlinePlaylistScreen(
                     }
                 } else if (error != null) {
                     item(key = "error_placeholder") {
-                        Column(
-                            modifier =
-                                Modifier
-                                    .fillParentMaxSize()
-                                    .padding(32.dp),
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(
-                                text = error ?: stringResource(R.string.error_unknown),
-                                style = MaterialTheme.typography.bodyLarge,
-                                textAlign = TextAlign.Center,
-                            )
-                            Spacer(modifier = Modifier.height(16.dp))
-                            androidx.compose.material3.TextButton(onClick = { viewModel.retry() }) {
-                                Text(stringResource(R.string.retry))
-                            }
-                        }
+                        SpotifyErrorState(
+                            isOffline = isOfflineErrorText(context, error),
+                            onRetry = { viewModel.retry() },
+                            modifier = Modifier.fillParentMaxSize(),
+                        )
                     }
                 } else if (!isLoading && songs.isEmpty()) {
                     item(key = "empty_placeholder") {
@@ -286,80 +313,97 @@ fun OnlinePlaylistScreen(
                 }
             } else {
                 playlist?.let { playlist ->
-                    if (!isSearching) {
-                        item(key = "playlist_header") {
-                            OnlinePlaylistHeader(
-                                playlist = playlist,
-                                songs = songs,
-                                dbPlaylist = dbPlaylist,
-                                coroutineScope = coroutineScope,
-                                continuation = viewModel.continuation,
-                                isPodcastPlaylist = isPodcastPlaylist,
+                    item(key = "playlist_header") {
+                        OnlinePlaylistHeader(
+                            playlist = playlist,
+                            songs = sortedSongs,
+                            dbPlaylist = dbPlaylist,
+                            coroutineScope = coroutineScope,
+                            continuation = viewModel.continuation,
+                            isPodcastPlaylist = isPodcastPlaylist,
+                            showSearchSortRow = showSearchSortRow,
+                            query = query,
+                            onQueryChange = { query = it },
+                            onClearQuery = { query = TextFieldValue() },
+                            onSortClick = {
+                                focusManager.clearFocus()
+                                showSortSheet = true
+                            },
+                            onImeSearch = { keyboardController?.hide() },
+                            modifier = Modifier.animateItem(),
+                        )
+                    }
+
+                    if (filteredSongs.isEmpty()) {
+                        item(key = "no_results") {
+                            EmptyPlaceholder(
+                                icon = R.drawable.search,
+                                text = stringResource(R.string.no_results_found),
                                 modifier = Modifier.animateItem(),
                             )
                         }
-                    }
-
-                    itemsIndexed(filteredSongs) { index, (_, songItem) ->
-                        val onCheckedChange: (Boolean) -> Unit = {
-                            if (it) {
-                                selection.add(songItem.id)
-                            } else {
-                                selection.remove(songItem.id)
-                            }
-                        }
-
-                        YouTubeListItem(
-                            item = songItem,
-                            isActive = mediaMetadata?.id == songItem.id,
-                            isPlaying = isPlaying,
-                            isSelected = inSelectMode && songItem.id in selection,
-                            modifier =
-                                Modifier
-                                    .combinedClickable(
-                                        enabled = !hideExplicit || !songItem.explicit,
-                                        onClick = {
-                                            if (inSelectMode) {
-                                                onCheckedChange(songItem.id !in selection)
-                                            } else if (songItem.id == mediaMetadata?.id) {
-                                                playerConnection.togglePlayPause()
-                                            } else {
-                                                playerConnection.playQueue(
-                                                    YouTubePlaylistQueue(
-                                                        playlistId = playlist.id,
-                                                        playlistTitle = playlist.title,
-                                                        initialSongs = filteredSongs.map { it.second },
-                                                        initialContinuation = viewModel.continuation,
-                                                        startIndex = index,
-                                                    ),
-                                                )
-                                            }
-                                        },
-                                        onLongClick = {
-                                            if (!inSelectMode) {
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                inSelectMode = true
-                                                onCheckedChange(true)
-                                            }
-                                        },
-                                    ).animateItem(),
-                            trailingContent = {
-                                if (inSelectMode) {
-                                    Checkbox(
-                                        checked = songItem.id in selection,
-                                        onCheckedChange = onCheckedChange,
-                                    )
+                    } else {
+                        itemsIndexed(filteredSongs) { index, songItem ->
+                            val onCheckedChange: (Boolean) -> Unit = {
+                                if (it) {
+                                    selection.add(songItem.id)
                                 } else {
-                                    IconButton(onClick = {
-                                        menuState.show {
-                                            YouTubeSongMenu(songItem, menuState::dismiss)
-                                        }
-                                    }) {
-                                        Icon(painterResource(R.drawable.more_vert), null)
-                                    }
+                                    selection.remove(songItem.id)
                                 }
-                            },
-                        )
+                            }
+
+                            YouTubeListItem(
+                                item = songItem,
+                                isActive = mediaMetadata?.id == songItem.id,
+                                isPlaying = isPlaying,
+                                isSelected = inSelectMode && songItem.id in selection,
+                                modifier =
+                                    Modifier
+                                        .combinedClickable(
+                                            enabled = !hideExplicit || !songItem.explicit,
+                                            onClick = {
+                                                if (inSelectMode) {
+                                                    onCheckedChange(songItem.id !in selection)
+                                                } else if (songItem.id == mediaMetadata?.id) {
+                                                    playerConnection.togglePlayPause()
+                                                } else {
+                                                    playerConnection.playQueue(
+                                                        YouTubePlaylistQueue(
+                                                            playlistId = playlist.id,
+                                                            playlistTitle = playlist.title,
+                                                            initialSongs = filteredSongs,
+                                                            initialContinuation = viewModel.continuation,
+                                                            startIndex = index,
+                                                        ),
+                                                    )
+                                                }
+                                            },
+                                            onLongClick = {
+                                                if (!inSelectMode) {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    inSelectMode = true
+                                                    onCheckedChange(true)
+                                                }
+                                            },
+                                        ).animateItem(),
+                                trailingContent = {
+                                    if (inSelectMode) {
+                                        Checkbox(
+                                            checked = songItem.id in selection,
+                                            onCheckedChange = onCheckedChange,
+                                        )
+                                    } else {
+                                        IconButton(onClick = {
+                                            menuState.show {
+                                                YouTubeSongMenu(songItem, menuState::dismiss)
+                                            }
+                                        }) {
+                                            Icon(painterResource(R.drawable.more_vert), null)
+                                        }
+                                    }
+                                },
+                            )
+                        }
                     }
 
                     if (isLoadingMore) {
@@ -379,136 +423,121 @@ fun OnlinePlaylistScreen(
             }
         }
 
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = topAppBarContainerColor,
-                navigationIconContentColor = topAppBarContentColor,
-                actionIconContentColor = topAppBarContentColor,
-                titleContentColor = topAppBarContentColor,
-            ),
-            title = {
-                if (inSelectMode) {
-                    Text(
-                        text =
-                            if (isPodcastPlaylist) {
-                                pluralStringResource(R.plurals.n_episode, selection.size, selection.size)
-                            } else {
-                                pluralStringResource(R.plurals.n_song, selection.size, selection.size)
-                            },
-                        style = MaterialTheme.typography.titleLarge,
-                    )
-                } else if (isSearching) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.search),
-                                style = MaterialTheme.typography.titleLarge,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+        ) {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = topAppBarContainerColor,
+                    navigationIconContentColor = topAppBarContentColor,
+                    actionIconContentColor = topAppBarContentColor,
+                    titleContentColor = topAppBarContentColor,
+                ),
+                title = {
+                    if (inSelectMode) {
+                        Text(
+                            text =
+                                if (isPodcastPlaylist) {
+                                    pluralStringResource(R.plurals.n_episode, selection.size, selection.size)
+                                } else {
+                                    pluralStringResource(R.plurals.n_song, selection.size, selection.size)
+                                },
+                            style = MaterialTheme.typography.titleLarge,
+                        )
+                    } else if (isScrolledPastHeader) {
+                        Text(
+                            text = playlist?.title ?: "",
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    if (inSelectMode) {
+                        IconButton(onClick = onExitSelectionMode) {
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = null,
                             )
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.titleLarge,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        colors =
-                            TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent,
-                            ),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                    )
-                } else if (isScrolledPastHeader) {
-                    Text(
-                        text = playlist?.title ?: "",
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-            navigationIcon = {
-                IconButton(
-                    onClick = {
-                        if (isSearching) {
-                            isSearching = false
-                            query = TextFieldValue()
-                        } else if (inSelectMode) {
-                            onExitSelectionMode()
-                        } else {
-                            navController.navigateUp()
                         }
-                    },
-                    onLongClick = {
-                        if (!isSearching && !inSelectMode) {
-                            navController.backToMain()
-                        }
-                    },
-                ) {
-                    Icon(
-                        painter =
-                            painterResource(
-                                if (inSelectMode) R.drawable.close else R.drawable.arrow_back,
-                            ),
-                        contentDescription = null,
-                    )
-                }
-            },
-            actions = {
-                if (inSelectMode) {
-                    Checkbox(
-                        checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
-                        onCheckedChange = {
-                            if (selection.size == filteredSongs.size) {
-                                selection.clear()
-                            } else {
-                                selection.clear()
-                                selection.addAll(filteredSongs.map { it.second.id })
-                            }
-                        },
-                    )
-                    IconButton(
-                        enabled = selection.isNotEmpty(),
-                        onClick = {
-                            menuState.show {
-                                YouTubeSelectionSongMenu(
-                                    songSelection =
-                                        filteredSongs
-                                            .filter { it.second.id in selection }
-                                            .map { it.second },
-                                    onDismiss = menuState::dismiss,
-                                    clearAction = onExitSelectionMode,
-                                )
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
+                    } else {
+                        SpotifyCircularBackButton(
+                            onClick = { navController.navigateUp() },
+                            onLongClick = { navController.backToMain() },
+                            containerColor = backButtonContainerColor,
+                            contentColor = topAppBarContentColor,
                         )
                     }
-                } else if (!isSearching) {
-                    IconButton(
-                        onClick = { isSearching = true },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.search),
-                            contentDescription = null,
+                },
+                actions = {
+                    if (inSelectMode) {
+                        Checkbox(
+                            checked = selection.size == filteredSongs.size && selection.isNotEmpty(),
+                            onCheckedChange = {
+                                if (selection.size == filteredSongs.size) {
+                                    selection.clear()
+                                } else {
+                                    selection.clear()
+                                    selection.addAll(filteredSongs.map { it.id })
+                                }
+                            },
                         )
+                        IconButton(
+                            enabled = selection.isNotEmpty(),
+                            onClick = {
+                                menuState.show {
+                                    YouTubeSelectionSongMenu(
+                                        songSelection = filteredSongs.filter { it.id in selection },
+                                        onDismiss = menuState::dismiss,
+                                        clearAction = onExitSelectionMode,
+                                    )
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = null,
+                            )
+                        }
                     }
-                }
-            },
-        )
+                },
+            )
+
+            StickyPlaylistSearchOverlay(
+                visible = isScrolledPastHeader && query.text.isNotEmpty() && !inSelectMode,
+                query = query,
+                onQueryChange = { query = it },
+                onClearQuery = { query = TextFieldValue() },
+                onSortClick = {
+                    focusManager.clearFocus()
+                    showSortSheet = true
+                },
+                onImeSearch = { keyboardController?.hide() },
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+
+    SpotifyPlaylistSortSheet(
+        visible = showSortSheet,
+        onDismiss = { showSortSheet = false },
+        options = listOf(
+            SpotifySortType.ORIGINAL to R.string.sort_by_original,
+            SpotifySortType.NAME to R.string.sort_by_name,
+            SpotifySortType.ARTIST to R.string.sort_by_artist,
+            SpotifySortType.DURATION to R.string.sort_by_duration,
+        ),
+        selectedOption = sortType,
+        onSelectOption = { sortType = it },
+        sortDescending = sortDescending,
+        onToggleSortDescending = { sortDescending = !sortDescending },
+    )
 }
 
 @Composable
@@ -519,6 +548,12 @@ private fun OnlinePlaylistHeader(
     coroutineScope: CoroutineScope,
     continuation: String?,
     isPodcastPlaylist: Boolean = false,
+    showSearchSortRow: Boolean,
+    query: TextFieldValue,
+    onQueryChange: (TextFieldValue) -> Unit,
+    onClearQuery: () -> Unit,
+    onSortClick: () -> Unit,
+    onImeSearch: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val navController = LocalNavController.current
@@ -541,6 +576,22 @@ private fun OnlinePlaylistHeader(
                     bottom = 12.dp,
                 ),
     ) {
+        AnimatedVisibility(
+            visible = showSearchSortRow,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        ) {
+            Column {
+                SpotifyPlaylistSearchSortRow(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onClearQuery = onClearQuery,
+                    onSortClick = onSortClick,
+                    onImeSearch = onImeSearch,
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
         Box(
             modifier = Modifier.fillMaxWidth(),
             contentAlignment = Alignment.Center,

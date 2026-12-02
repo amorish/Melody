@@ -29,6 +29,8 @@ import com.metrolist.music.constants.SpotifyAccessTokenKey
 import com.metrolist.music.utils.SpotifyTokenManager
 import com.metrolist.music.constants.UseSpotifySearchKey
 import com.metrolist.music.models.ItemsPage
+import com.metrolist.music.ui.component.isDeviceOffline
+import com.metrolist.music.ui.component.isOfflineThrowable
 import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.get
@@ -77,6 +79,8 @@ constructor(
      * null = show all types (summary mode)
      */
     val spotifyFilter = MutableStateFlow<String?>(null)
+    var loadError by mutableStateOf<String?>(null)
+    var isOfflineError by mutableStateOf(false)
     private suspend fun resolveSearchMetadata(items: List<YTItem>): List<YTItem> =
         coroutineScope {
             val knownDurations =
@@ -116,9 +120,16 @@ constructor(
 
     private suspend fun loadSummaryPage() {
         if (summaryPage == null) {
+            if (isDeviceOffline(context)) {
+                isOfflineError = true
+                loadError = "offline"
+                return
+            }
             YouTube
                 .searchSummary(query)
                 .onSuccess { page ->
+                    loadError = null
+                    isOfflineError = false
                     val resolvedItems = resolveSearchMetadata(page.summaries.flatMap { it.items })
                     var offset = 0
                     val resolvedSummaries =
@@ -137,8 +148,10 @@ constructor(
                             .filterExplicit(hideExplicit)
                             .filterVideoSongs(hideVideoSongs)
                             .filterYoutubeShorts(hideYoutubeShorts)
-                }.onFailure {
-                    reportException(it)
+                }.onFailure { err ->
+                    isOfflineError = isDeviceOffline(context) || isOfflineThrowable(err)
+                    loadError = err.message ?: "error"
+                    reportException(err)
                 }
         }
     }
@@ -189,9 +202,16 @@ constructor(
                     }
                 } else {
                     if (viewStateMap[filter.value] == null) {
+                        if (isDeviceOffline(context)) {
+                            isOfflineError = true
+                            loadError = "offline"
+                            return@collect
+                        }
                         YouTube
                             .search(query, filter)
                             .onSuccess { result ->
+                                loadError = null
+                                isOfflineError = false
                                 val resolvedItems = resolveSearchMetadata(result.items)
                                 val hideExplicit = context.dataStore.get(HideExplicitKey, false)
                                 val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
@@ -205,8 +225,10 @@ constructor(
                                             .filterYoutubeShorts(hideYoutubeShorts),
                                         result.continuation,
                                     )
-                            }.onFailure {
-                                reportException(it)
+                            }.onFailure { err ->
+                                isOfflineError = isDeviceOffline(context) || isOfflineThrowable(err)
+                                loadError = err.message ?: "error"
+                                reportException(err)
                             }
                     }
                 }
@@ -216,7 +238,17 @@ constructor(
 
     private fun initSpotifySearch() {
         viewModelScope.launch(Dispatchers.IO) {
+            if (isDeviceOffline(context)) {
+                isOfflineError = true
+                loadError = "offline"
+                return@launch
+            }
             if (!SpotifyTokenManager.ensureAuthenticated()) {
+                if (isDeviceOffline(context)) {
+                    isOfflineError = true
+                    loadError = "offline"
+                    return@launch
+                }
                 Timber.w("SearchVM: Spotify auth failed, falling back to YouTube")
                 isSpotifySearch.value = false
                 initYouTubeSearch()
@@ -237,6 +269,11 @@ constructor(
 
     private suspend fun loadSpotifySummary() {
         if (summaryPage != null) return
+        if (isDeviceOffline(context)) {
+            isOfflineError = true
+            loadError = "offline"
+            return
+        }
 
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
 
@@ -254,10 +291,14 @@ constructor(
                 limit = 10,
             ).getOrElse { secondError ->
                 Timber.e(secondError, "SearchVM: Spotify search failed completely")
+                isOfflineError = isDeviceOffline(context) || isOfflineThrowable(secondError)
+                loadError = secondError.message ?: "error"
                 reportException(secondError)
                 return
             }
         }
+        loadError = null
+        isOfflineError = false
 
         val summaries = mutableListOf<SearchSummary>()
 
@@ -289,6 +330,11 @@ constructor(
 
     private suspend fun loadSpotifyFiltered(filterType: String) {
         if (viewStateMap[filterType] != null) return
+        if (isDeviceOffline(context)) {
+            isOfflineError = true
+            loadError = "offline"
+            return
+        }
 
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val offset = 0
@@ -300,6 +346,8 @@ constructor(
             limit = limit,
             offset = offset,
         ).onSuccess { result ->
+            loadError = null
+            isOfflineError = false
             val items: List<YTItem> = when (filterType) {
                 "track" -> result.tracks?.items
                     ?.filter { !hideExplicit || !it.explicit }
@@ -324,9 +372,60 @@ constructor(
                 // Encode offset in continuation string for Spotify pagination
                 continuation = if (hasMore) "spotify:$filterType:${offset + limit}" else null,
             )
-        }.onFailure {
-            Timber.e(it, "SearchVM: Spotify filtered search failed for type=$filterType")
-            reportException(it)
+        }.onFailure { err ->
+            Timber.e(err, "SearchVM: Spotify filtered search failed for type=$filterType")
+            isOfflineError = isDeviceOffline(context) || isOfflineThrowable(err)
+            loadError = err.message ?: "error"
+            reportException(err)
+        }
+    }
+
+    fun retry() {
+        loadError = null
+        isOfflineError = false
+        viewModelScope.launch(Dispatchers.IO) {
+            if (isSpotifySearch.value) {
+                val activeType = spotifyFilter.value
+                if (activeType == null) {
+                    summaryPage = null
+                    if (SpotifyTokenManager.ensureAuthenticated()) {
+                        loadSpotifySummary()
+                    } else {
+                        isOfflineError = isDeviceOffline(context)
+                        loadError = "auth"
+                    }
+                } else {
+                    viewStateMap.remove(activeType)
+                    loadSpotifyFiltered(activeType)
+                }
+            } else {
+                val activeFilter = filter.value
+                if (activeFilter == null) {
+                    summaryPage = null
+                    loadSummaryPage()
+                } else {
+                    viewStateMap.remove(activeFilter.value)
+                    YouTube.search(query, activeFilter)
+                        .onSuccess { result ->
+                            val resolvedItems = resolveSearchMetadata(result.items)
+                            val hideExplicit = context.dataStore.get(HideExplicitKey, false)
+                            val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
+                            val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
+                            viewStateMap[activeFilter.value] = ItemsPage(
+                                resolvedItems
+                                    .distinctBy { it.id }
+                                    .filterExplicit(hideExplicit)
+                                    .filterVideoSongs(hideVideoSongs)
+                                    .filterYoutubeShorts(hideYoutubeShorts),
+                                result.continuation,
+                            )
+                        }.onFailure { err ->
+                            isOfflineError = isDeviceOffline(context) || isOfflineThrowable(err)
+                            loadError = err.message ?: "error"
+                            reportException(err)
+                        }
+                }
+            }
         }
     }
 

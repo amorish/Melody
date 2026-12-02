@@ -47,7 +47,7 @@ fun IntegrationScreen(
                     onClick = { navController.navigate("settings/integrations/discord") }
                 ),
                 IntegrationCardItem(
-                    icon = painterResource(R.drawable.music_note),
+                    icon = painterResource(R.drawable.lastfm),
                     title = { Text(stringResource(R.string.lastfm_integration)) },
                     onClick = {
                         navController.navigate("settings/integrations/lastfm")

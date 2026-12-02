@@ -161,6 +161,7 @@ import com.metrolist.music.ui.component.PlayingIndicatorBox
 import com.metrolist.music.ui.component.RandomizeGridItem
 import com.metrolist.music.ui.component.SpotifyAlbumSectionRow
 import com.metrolist.music.ui.component.SpotifyArtistSectionRow
+import com.metrolist.music.ui.component.SpotifyErrorState
 import com.metrolist.music.ui.component.SpotifyPlaylistSectionRow
 import com.metrolist.music.ui.component.SpotifyTrackSectionRow
 import com.metrolist.music.ui.component.resolveSpotifySectionTitle
@@ -808,6 +809,9 @@ fun HomeScreen(
     val spotifyMapper = remember { SpotifyYouTubeMapper(database) }
 
     val isLoading: Boolean by viewModel.isLoading.collectAsStateWithLifecycle()
+    val homeError by viewModel.homeError.collectAsStateWithLifecycle()
+    val homeOfflineError by viewModel.homeOfflineError.collectAsStateWithLifecycle()
+    val isNetworkConnected by viewModel.isNetworkConnected.collectAsStateWithLifecycle()
     val isMoodAndGenresLoading = isLoading && explorePage?.moodAndGenres == null
     val isRefreshing by viewModel.isRefreshing.collectAsStateWithLifecycle()
     val isRandomizing by viewModel.isRandomizing.collectAsStateWithLifecycle()
@@ -1351,7 +1355,7 @@ fun HomeScreen(
                     )
                 }
 
-                if (isLoading && homePage?.chips.isNullOrEmpty()) {
+                if (isLoading && !isSpotifyHomeOnly && homePage?.chips.isNullOrEmpty()) {
                     item(key = "chips_shimmer") {
                         ShimmerHost(showGradient = false) {
                             LazyRow(
@@ -2723,9 +2727,11 @@ fun HomeScreen(
                         item(key = "spotify_section_title_$index") {
                             NavigationTitle(
                                 title = resolveSpotifySectionTitle(section),
-                                onClick = if (section.title == "spotify_new_releases") {
-                                    { navController.navigate("new_release") }
-                                } else null,
+                                onClick = when (section.title) {
+                                    "spotify_new_releases" -> { { navController.navigate("new_release") } }
+                                    "spotify_charts" -> { { navController.navigate("charts_screen") } }
+                                    else -> null
+                                },
                                 modifier = Modifier.animateItem()
                             )
                         }
@@ -2836,7 +2842,7 @@ fun HomeScreen(
                 }
 
                 // Only show shimmer during initial loading, not for pagination
-                if (isLoading && homePage?.sections.isNullOrEmpty()) {
+                if (isLoading && homePage?.sections.isNullOrEmpty() && spotifyHomeSections.isNullOrEmpty()) {
                     item(key = "loading_shimmer") {
                         ShimmerHost(
                         ) {
@@ -2882,6 +2888,17 @@ fun HomeScreen(
                                 }
                             }
                         }
+                    }
+                } else if (!isLoading &&
+                    spotifyHomeSections.isNullOrEmpty() &&
+                    homePage?.sections.isNullOrEmpty() &&
+                    (homeError || !isNetworkConnected || isSpotifyHomeOnly)
+                ) {
+                    item(key = "home_error_state") {
+                        SpotifyErrorState(
+                            isOffline = homeOfflineError || !isNetworkConnected,
+                            onRetry = { viewModel.refresh() },
+                        )
                     }
                 }
             }

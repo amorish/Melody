@@ -31,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -112,62 +113,24 @@ fun PlaybackError(
             .padding(16.dp),
     ) {
         Icon(
-            painter = painterResource(R.drawable.error),
+            painter = painterResource(
+                if (isOnline) R.drawable.info else R.drawable.offline,
+            ),
             contentDescription = null,
-            tint = MaterialTheme.colorScheme.error,
-            modifier = Modifier.size(48.dp),
+            tint = Color.White.copy(alpha = 0.78f),
+            modifier = Modifier.size(44.dp),
         )
 
         Spacer(modifier = Modifier.height(12.dp))
 
         Text(
             text = stringResource(
-                if (isOnline) R.string.error_playback_failed else R.string.error_no_internet_connection,
+                if (isOnline) R.string.something_went_wrong else R.string.youre_offline,
             ),
             style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.error,
+            color = Color.White,
             textAlign = TextAlign.Center,
         )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        Text(
-            text = errorMessage,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            textAlign = TextAlign.Center,
-            maxLines = 3,
-            overflow = TextOverflow.Ellipsis,
-        )
-
-        Spacer(modifier = Modifier.height(4.dp))
-
-        Text(
-            text = "Code: $errorCodeName (${error.errorCode})",
-            style =
-            MaterialTheme.typography.bodySmall.copy(
-                fontFamily = FontFamily.Monospace,
-                fontSize = 11.sp,
-            ),
-            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-            textAlign = TextAlign.Center,
-        )
-
-        if (causeSummary.isNotEmpty()) {
-            Spacer(modifier = Modifier.height(4.dp))
-            Text(
-                text = causeSummary,
-                style =
-                MaterialTheme.typography.bodySmall.copy(
-                    fontFamily = FontFamily.Monospace,
-                    fontSize = 10.sp,
-                ),
-                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
 
         Spacer(modifier = Modifier.height(16.dp))
 
@@ -180,7 +143,8 @@ fun PlaybackError(
                 shape = RoundedCornerShape(50),
                 colors =
                 ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
+                    containerColor = Color.White,
+                    contentColor = Color.Black,
                 ),
             ) {
                 Icon(
@@ -189,23 +153,25 @@ fun PlaybackError(
                     modifier = Modifier.size(18.dp),
                 )
                 Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.retry))
+                Text(
+                    text = stringResource(
+                        if (isOnline) R.string.retry else R.string.try_again,
+                    ),
+                )
             }
 
             OutlinedButton(
                 onClick = {
                     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Metrolist Playback Error", errorReport))
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Melody Playback Error", errorReport))
                 },
                 shape = RoundedCornerShape(50),
             ) {
                 Icon(
                     painter = painterResource(R.drawable.content_copy),
-                    contentDescription = null,
+                    contentDescription = stringResource(R.string.copy),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text(text = stringResource(R.string.copy))
             }
         }
     }

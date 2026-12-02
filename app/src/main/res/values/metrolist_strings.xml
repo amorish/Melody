@@ -1264,4 +1264,20 @@
     <string name="lastfm_builtin_credentials_configured">Using built-in API credentials</string>
     <string name="lastfm_credentials_not_configured">Not configured — tap to add API key and secret</string>
     <string name="lastfm_get_api_key">Get API key</string>
+    <string name="share_profile">Share profile</string>
+    <string name="search_your_library">Search Your Library</string>
+    <string name="youre_offline">You\'re Offline</string>
+    <string name="something_went_wrong">Something went wrong</string>
+    <string name="spotify_charts">Spotify Charts</string>
+    <string name="lastfm_reports">Last.fm Reports</string>
+    <string name="lastfm_scrobbles">Scrobbles</string>
+    <string name="lastfm_top_artists">Top Artists</string>
+    <string name="lastfm_top_tracks">Top Tracks</string>
+    <string name="lastfm_top_albums">Top Albums</string>
+    <string name="lastfm_connect_hint">Connect Last.fm in Settings to view your personal Last.fm charts and reports</string>
+    <string name="local_stats">Local Stats</string>
+    <string name="albums_featuring_songs_you_like">Albums featuring songs you like</string>
+    <string name="best_of_artists">Best of artists</string>
+    <string name="todays_biggest_hits">Today\'s biggest hits</string>
+    <string name="throwback">Throwback</string>
 </resources>

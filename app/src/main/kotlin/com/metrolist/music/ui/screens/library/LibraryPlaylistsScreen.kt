@@ -74,9 +74,9 @@ import com.metrolist.music.extensions.matchesNormalizedQuery
 import com.metrolist.music.extensions.normalizeForSearch
 import com.metrolist.music.extensions.reversed
 import com.metrolist.music.ui.component.CreatePlaylistDialog
-import com.metrolist.music.ui.component.HideOnScrollFAB
 import com.metrolist.music.ui.component.LibrarySearchEmptyPlaceholder
 import com.metrolist.music.ui.component.LibrarySortAndSearchBar
+import com.metrolist.music.ui.component.LocalLibrarySearchState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.PlaylistDownloadBadge
 import com.metrolist.music.ui.component.SpotifyLibraryGridItem
@@ -137,7 +137,12 @@ fun LibraryPlaylistsScreen(
 
     val playlists by viewModel.allPlaylists.collectAsState()
 
+    val librarySearchState = LocalLibrarySearchState.current
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(librarySearchState.active, librarySearchState.query) {
+        isSearchActive = librarySearchState.active
+        viewModel.updateSearchQuery(if (librarySearchState.active) librarySearchState.query else "")
+    }
     val searchQuery by viewModel.searchQuery.collectAsState()
     val normalizedQuery = remember(searchQuery) { searchQuery.normalizeForSearch() }
     val filteredPlaylists = remember(playlists, normalizedQuery) {
@@ -782,14 +787,6 @@ fun LibraryPlaylistsScreen(
                         }
                     }
                 }
-
-                HideOnScrollFAB(
-                    lazyListState = lazyListState,
-                    icon = R.drawable.add,
-                    onClick = {
-                        showCreatePlaylistDialog = true
-                    },
-                )
             }
 
             LibraryViewType.GRID -> {
@@ -1090,14 +1087,6 @@ fun LibraryPlaylistsScreen(
                         }
                     }
                 }
-
-                HideOnScrollFAB(
-                    lazyListState = lazyGridState,
-                    icon = R.drawable.add,
-                    onClick = {
-                        showCreatePlaylistDialog = true
-                    },
-                )
             }
         }
     }

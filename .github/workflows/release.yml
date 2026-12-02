@@ -274,6 +274,8 @@ jobs:
           echo "Creating release v${{ needs.check-version.outputs.new_version }}"
 
           {
+            echo "![Melody Banner](https://raw.githubusercontent.com/${{ github.repository }}/main/assets/git_banner.webp)"
+            echo ""
             echo "Released by @${{ github.triggering_actor }}"
             echo ""
             cat release_notes.md

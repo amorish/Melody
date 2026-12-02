@@ -189,6 +189,9 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity-alias
@@ -203,6 +206,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity-alias>
 
         <activity
@@ -305,10 +312,13 @@
         <!-- Melody Adjustable Music Widget -->
         <receiver
             android:name=".widget.MusicWidgetReceiver"
+            android:enabled="true"
             android:exported="true"
             android:label="@string/widget_music_player">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <intent-filter>
                 <action android:name="com.metrolist.music.widget.PLAY_PAUSE" />
                 <action android:name="com.metrolist.music.widget.NEXT" />
                 <action android:name="com.metrolist.music.widget.PREVIOUS" />
@@ -317,7 +327,7 @@
             </intent-filter>
 
             <meta-data
-                android:name="android:appwidget.provider"
+                android:name="android.appwidget.provider"
                 android:resource="@xml/music_widget_info" />
         </receiver>
 

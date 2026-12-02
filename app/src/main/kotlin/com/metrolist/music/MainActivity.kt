@@ -13,6 +13,7 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.IBinder
@@ -32,6 +33,7 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -58,6 +60,9 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AlertDialogDefaults
@@ -100,8 +105,11 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -109,11 +117,14 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Density
@@ -173,6 +184,7 @@ import com.metrolist.music.constants.ListenTogetherInTopBarKey
 import com.metrolist.music.constants.ListenTogetherUsernameKey
 import com.metrolist.music.constants.LyricsProviderOrderKey
 import com.metrolist.music.constants.SpotifyAccessTokenKey
+import com.metrolist.music.constants.SpotifyUserIdKey
 import com.metrolist.music.constants.MiniPlayerBottomSpacing
 import com.metrolist.music.constants.MiniPlayerHeight
 import com.metrolist.music.constants.NavigationBarAnimationSpec
@@ -204,8 +216,9 @@ import com.metrolist.music.ui.component.AppNavigationBar
 import com.metrolist.music.ui.component.AppNavigationRail
 import com.metrolist.music.ui.component.BottomSheetMenu
 import com.metrolist.music.ui.component.BottomSheetPage
-import com.metrolist.music.ui.component.CreatePlaylistDialog
+import com.metrolist.music.ui.component.LibrarySearchState
 import com.metrolist.music.ui.component.LocalBottomSheetPageState
+import com.metrolist.music.ui.component.LocalLibrarySearchState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.rememberBottomSheetState
 import com.metrolist.music.ui.component.shimmer.ShimmerTheme
@@ -993,28 +1006,49 @@ class MainActivity : FragmentActivity() {
                     onDispose { removeOnNewIntentListener(listener) }
                 }
 
-                val currentTitleRes =
-                    remember(navBackStackEntry) {
-                        when (navBackStackEntry?.destination?.route) {
-                            Screens.Home.route -> R.string.home
-                            Screens.Search.route -> R.string.search
-                            Screens.Library.route -> R.string.your_library
-                            Screens.ListenTogether.route -> R.string.together
-                            else -> null
-                        }
-                    }
-
                 var showAccountDialog by remember { mutableStateOf(false) }
-                var showCreatePlaylistDialog by rememberSaveable { mutableStateOf(false) }
+                var isLibrarySearchActive by rememberSaveable { mutableStateOf(false) }
+                var librarySearchQuery by rememberSaveable { mutableStateOf("") }
                 val drawerState = rememberDrawerState(DrawerValue.Closed)
-                val spotifyAccessToken by rememberPreference(SpotifyAccessTokenKey, defaultValue = "")
-                val innerTubeCookie by rememberPreference(InnerTubeCookieKey, defaultValue = "")
+                val spotifyUserId by rememberPreference(SpotifyUserIdKey, defaultValue = "")
+                val spotifyProfileUrl = remember(spotifyUserId) {
+                    if (spotifyUserId.isNotBlank()) {
+                        "https://open.spotify.com/user/${Uri.encode(spotifyUserId)}"
+                    } else {
+                        "https://open.spotify.com/"
+                    }
+                }
+                val keyboardController = LocalSoftwareKeyboardController.current
+                val librarySearchFocusRequester = remember { FocusRequester() }
                 val hasAvailableUpdate =
                     BuildConfig.UPDATER_AVAILABLE &&
                         latestVersionName != BuildConfig.BASE_VERSION_NAME
 
+                LaunchedEffect(currentRoute) {
+                    if (currentRoute != Screens.Library.route && isLibrarySearchActive) {
+                        isLibrarySearchActive = false
+                        librarySearchQuery = ""
+                    }
+                }
+
+                LaunchedEffect(isLibrarySearchActive) {
+                    if (isLibrarySearchActive) {
+                        try {
+                            librarySearchFocusRequester.requestFocus()
+                            keyboardController?.show()
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+
                 BackHandler(enabled = drawerState.isOpen) {
                     coroutineScope.launch { drawerState.close() }
+                }
+
+                BackHandler(enabled = currentRoute == Screens.Library.route && isLibrarySearchActive) {
+                    isLibrarySearchActive = false
+                    librarySearchQuery = ""
+                    keyboardController?.hide()
                 }
 
                 val baseBg = if (pureBlack) Color.Black else SpotifyColors.NavBarBottom
@@ -1032,6 +1066,10 @@ class MainActivity : FragmentActivity() {
                     LocalListenTogetherManager provides listenTogetherManager,
                     LocalChangelogState provides showChangelog,
                     LocalArtistNameAliases provides artistNameAliases,
+                    LocalLibrarySearchState provides LibrarySearchState(
+                        active = isLibrarySearchActive && currentRoute == Screens.Library.route,
+                        query = librarySearchQuery,
+                    ),
                 ) {
                     if (showChangelog.value) {
                         ChangelogScreen(onDismiss = { showChangelog.value = false })
@@ -1049,14 +1087,23 @@ class MainActivity : FragmentActivity() {
                                 hasAvailableUpdate = hasAvailableUpdate,
                                 onViewProfile = {
                                     coroutineScope.launch { drawerState.close() }
-                                    showAccountDialog = true
+                                    runCatching {
+                                        startActivity(Intent(Intent.ACTION_VIEW, spotifyProfileUrl.toUri()))
+                                    }
                                 },
-                                onAddAccount = {
+                                onShareProfile = {
                                     coroutineScope.launch { drawerState.close() }
-                                    when {
-                                        spotifyAccessToken.isBlank() -> navController.navigate("settings/spotify/login")
-                                        innerTubeCookie.isBlank() -> navController.navigate("login")
-                                        else -> showAccountDialog = true
+                                    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                        type = "text/plain"
+                                        putExtra(Intent.EXTRA_TEXT, spotifyProfileUrl)
+                                    }
+                                    runCatching {
+                                        startActivity(
+                                            Intent.createChooser(
+                                                shareIntent,
+                                                getString(R.string.share_profile),
+                                            ),
+                                        )
                                     }
                                 },
                                 onNavigate = { route ->
@@ -1088,75 +1135,152 @@ class MainActivity : FragmentActivity() {
                             ) {
                                 Row {
                                     TopAppBar(
+                                        expandedHeight = AppBarHeight,
                                         navigationIcon = {
-                                            IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
-                                                BadgedBox(badge = {
-                                                    if (hasAvailableUpdate) {
-                                                        Badge(containerColor = SpotifyColors.Green)
-                                                    }
-                                                }) {
-                                                    Box(
-                                                        modifier =
-                                                            Modifier
-                                                                .size(32.dp)
-                                                                .clip(CircleShape)
-                                                                .background(SpotifyColors.SurfaceHigh),
-                                                        contentAlignment = Alignment.Center,
-                                                    ) {
-                                                        if (accountImageUrl != null) {
-                                                            AsyncImage(
-                                                                model = accountImageUrl,
-                                                                contentDescription = stringResource(R.string.account),
-                                                                contentScale = ContentScale.Crop,
-                                                                modifier =
-                                                                    Modifier
-                                                                        .size(32.dp)
-                                                                        .clip(CircleShape),
-                                                            )
-                                                        } else {
-                                                            Icon(
-                                                                painter = painterResource(R.drawable.account),
-                                                                contentDescription = stringResource(R.string.account),
-                                                                tint = MaterialTheme.colorScheme.onBackground,
-                                                                modifier = Modifier.size(20.dp),
-                                                            )
+                                            if (currentRoute == Screens.Library.route && isLibrarySearchActive) {
+                                                IconButton(
+                                                    onClick = {
+                                                        isLibrarySearchActive = false
+                                                        librarySearchQuery = ""
+                                                        keyboardController?.hide()
+                                                    },
+                                                ) {
+                                                    Icon(
+                                                        painter = painterResource(R.drawable.arrow_back),
+                                                        contentDescription = stringResource(R.string.dismiss),
+                                                    )
+                                                }
+                                            } else {
+                                                IconButton(onClick = { coroutineScope.launch { drawerState.open() } }) {
+                                                    BadgedBox(badge = {
+                                                        if (hasAvailableUpdate) {
+                                                            Badge(containerColor = SpotifyColors.Green)
+                                                        }
+                                                    }) {
+                                                        Box(
+                                                            modifier =
+                                                                Modifier
+                                                                    .size(32.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(SpotifyColors.SurfaceHigh),
+                                                            contentAlignment = Alignment.Center,
+                                                        ) {
+                                                            if (accountImageUrl != null) {
+                                                                AsyncImage(
+                                                                    model = accountImageUrl,
+                                                                    contentDescription = stringResource(R.string.account),
+                                                                    contentScale = ContentScale.Crop,
+                                                                    modifier =
+                                                                        Modifier
+                                                                            .size(32.dp)
+                                                                            .clip(CircleShape),
+                                                                )
+                                                            } else {
+                                                                Icon(
+                                                                    painter = painterResource(R.drawable.account),
+                                                                    contentDescription = stringResource(R.string.account),
+                                                                    tint = MaterialTheme.colorScheme.onBackground,
+                                                                    modifier = Modifier.size(20.dp),
+                                                                )
+                                                            }
                                                         }
                                                     }
                                                 }
                                             }
                                         },
                                         title = {
-                                            Text(
-                                                text = currentTitleRes?.let { stringResource(it) } ?: "",
-                                                style = MaterialTheme.typography.titleLarge,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        },
-                                        actions = {
-                                            if (currentRoute == Screens.Library.route) {
-                                                IconButton(
-                                                    onClick = {
-                                                        navController.navigate(Screens.Search.route) {
-                                                            popUpTo(navController.graph.startDestinationId) {
-                                                                saveState = true
-                                                            }
-                                                            launchSingleTop = true
-                                                            restoreState = true
-                                                        }
-                                                    },
+                                            if (currentRoute == Screens.Library.route && isLibrarySearchActive) {
+                                                Box(
+                                                    contentAlignment = Alignment.CenterStart,
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .height(38.dp)
+                                                        .clip(RoundedCornerShape(6.dp))
+                                                        .background(SpotifyColors.SurfaceElevated)
+                                                        .padding(horizontal = 12.dp),
                                                 ) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.search),
-                                                        contentDescription = stringResource(R.string.search),
+                                                    if (librarySearchQuery.isEmpty()) {
+                                                        Text(
+                                                            text = stringResource(R.string.search_your_library),
+                                                            style = TextStyle(
+                                                                color = SpotifyColors.TextSecondary,
+                                                                fontSize = 14.sp,
+                                                            ),
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    BasicTextField(
+                                                        value = librarySearchQuery,
+                                                        onValueChange = { librarySearchQuery = it },
+                                                        singleLine = true,
+                                                        textStyle = TextStyle(
+                                                            color = Color.White,
+                                                            fontSize = 14.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                        ),
+                                                        cursorBrush = SolidColor(SpotifyColors.Green),
+                                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                                        keyboardActions = KeyboardActions(onSearch = { keyboardController?.hide() }),
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .focusRequester(librarySearchFocusRequester),
                                                     )
                                                 }
-                                                IconButton(onClick = { showCreatePlaylistDialog = true }) {
-                                                    Icon(
-                                                        painter = painterResource(R.drawable.add),
-                                                        contentDescription = stringResource(R.string.create_playlist),
-                                                    )
+                                            }
+                                        },
+                                        actions = {
+                                            when (currentRoute) {
+                                                Screens.Library.route -> {
+                                                    if (isLibrarySearchActive) {
+                                                        if (librarySearchQuery.isNotEmpty()) {
+                                                            IconButton(onClick = { librarySearchQuery = "" }) {
+                                                                Icon(
+                                                                    painter = painterResource(R.drawable.close),
+                                                                    contentDescription = stringResource(R.string.close),
+                                                                )
+                                                            }
+                                                        }
+                                                    } else {
+                                                        IconButton(onClick = { isLibrarySearchActive = true }) {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.search),
+                                                                contentDescription = stringResource(R.string.search_library),
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                                Screens.Home.route -> {
+                                                    Surface(
+                                                        shape = CircleShape,
+                                                        color = SpotifyColors.SurfaceElevated,
+                                                        modifier = Modifier
+                                                            .padding(end = 12.dp)
+                                                            .clip(CircleShape)
+                                                            .clickable {
+                                                                homeViewModel.shuffleHome(activePlayerConnection)
+                                                            },
+                                                    ) {
+                                                        Row(
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                                        ) {
+                                                            Icon(
+                                                                painter = painterResource(R.drawable.dice),
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(16.dp),
+                                                            )
+                                                            Text(
+                                                                text = stringResource(R.string.shuffle),
+                                                                color = Color.White,
+                                                                fontSize = 13.sp,
+                                                                fontWeight = FontWeight.SemiBold,
+                                                                maxLines = 1,
+                                                            )
+                                                        }
+                                                    }
                                                 }
                                             }
                                         },
@@ -1466,12 +1590,6 @@ class MainActivity : FragmentActivity() {
                                 homeViewModel.refresh()
                             },
                             latestVersionName = latestVersionName,
-                        )
-                    }
-
-                    if (showCreatePlaylistDialog) {
-                        CreatePlaylistDialog(
-                            onDismiss = { showCreatePlaylistDialog = false },
                         )
                     }
 
@@ -1845,7 +1963,7 @@ private fun ProfileSidebarDrawerSheet(
     pureBlack: Boolean,
     hasAvailableUpdate: Boolean,
     onViewProfile: () -> Unit,
-    onAddAccount: () -> Unit,
+    onShareProfile: () -> Unit,
     onNavigate: (String) -> Unit,
     onOpenUpdates: () -> Unit,
 ) {
@@ -1947,7 +2065,7 @@ private fun ProfileSidebarDrawerSheet(
                         modifier =
                             Modifier
                                 .fillMaxWidth()
-                                .clickable(onClick = onAddAccount)
+                                .clickable(onClick = onShareProfile)
                                 .padding(horizontal = 14.dp, vertical = 14.dp),
                     ) {
                         Box(
@@ -1959,17 +2077,17 @@ private fun ProfileSidebarDrawerSheet(
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
-                                painter = painterResource(R.drawable.add),
+                                painter = painterResource(R.drawable.share),
                                 contentDescription = null,
                                 tint = SpotifyColors.TextSecondary,
-                                modifier = Modifier.size(18.dp),
+                                modifier = Modifier.size(16.dp),
                             )
                         }
 
                         Spacer(modifier = Modifier.width(14.dp))
 
                         Text(
-                            text = stringResource(R.string.add_account),
+                            text = stringResource(R.string.share_profile),
                             color = Color.White,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Medium,

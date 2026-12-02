@@ -14,7 +14,12 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -42,7 +47,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -55,8 +59,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
@@ -77,20 +79,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -138,9 +141,13 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.OverlayEditButton
 import com.metrolist.music.ui.component.SongListItem
-import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyCircularBackButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
+import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
+import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
 import com.metrolist.music.ui.component.TextFieldDialog
+import com.metrolist.music.ui.component.rememberPullDownSearchConnection
 import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
 import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.CustomThumbnailMenu
@@ -177,6 +184,8 @@ fun LocalPlaylistScreen(
     val menuState = LocalMenuState.current
     val database = LocalDatabase.current
     val haptic = LocalHapticFeedback.current
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
     val playerConnection = LocalPlayerConnection.current ?: return
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
@@ -205,11 +214,12 @@ fun LocalPlaylistScreen(
     val syncUtils = LocalSyncUtils.current
     val snackbarHostState = remember { SnackbarHostState() }
 
-    var isSearching by rememberSaveable { mutableStateOf(false) }
-
+    var isSearchBarRevealed by rememberSaveable { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
+    val showSearchSortRow = isSearchBarRevealed || query.text.isNotEmpty()
 
     val filteredSongs =
         remember(songs, query) {
@@ -225,13 +235,6 @@ fun LocalPlaylistScreen(
             }
         }
 
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) {
-        if (isSearching) {
-            focusRequester.requestFocus()
-        }
-    }
-
     var inSelectMode by remember { mutableStateOf(false) }
     val selection =
         remember {
@@ -244,10 +247,10 @@ fun LocalPlaylistScreen(
         selectionAnchorMapId = null
     }
 
-    if (isSearching) {
+    if (query.text.isNotEmpty()) {
         BackHandler {
-            isSearching = false
             query = TextFieldValue()
+            focusManager.clearFocus()
         }
     } else if (inSelectMode) {
         BackHandler(onBack = onExitSelectionMode)
@@ -424,7 +427,7 @@ fun LocalPlaylistScreen(
         )
     }
 
-    val headerItems = 2
+    val headerItems = 1
     val lazyListState = rememberLazyListState()
     var dragInfo by remember {
         mutableStateOf<Pair<Int, Int>?>(null)
@@ -478,7 +481,9 @@ fun LocalPlaylistScreen(
     }
 
     val density = LocalDensity.current
-    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
+    val headerScrollThresholdPx = remember(density, showSearchSortRow) {
+        with(density) { (if (showSearchSortRow) 240.dp else 184.dp).roundToPx() }
+    }
     val showTopBarTitle by remember {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 0 ||
@@ -486,10 +491,10 @@ fun LocalPlaylistScreen(
         }
     }
     val isPlaylistEmpty = playlist != null && playlist?.songCount == 0 && playlist?.playlist?.remoteSongCount == 0
-    val showSolidTopBar = inSelectMode || isSearching || showTopBarTitle || isPlaylistEmpty || playlist == null
+    val showSolidTopBar = inSelectMode || showTopBarTitle || isPlaylistEmpty || playlist == null
     val topAppBarContainerColor by animateColorAsState(
         targetValue = if (showSolidTopBar) {
-            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+            SpotifyColors.Background.copy(alpha = 0.96f)
         } else {
             Color.Transparent
         },
@@ -498,6 +503,15 @@ fun LocalPlaylistScreen(
     val topAppBarContentColor by animateColorAsState(
         targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
         label = "topAppBarContentColor",
+    )
+    val backButtonContainerColor by animateColorAsState(
+        targetValue = if (showSolidTopBar) Color.Transparent else Color.Black.copy(alpha = 0.36f),
+        label = "localPlaylistBackButtonColor",
+    )
+    val revealNestedScrollConnection = rememberPullDownSearchConnection(
+        lazyListState = lazyListState,
+        isSearchRowVisible = showSearchSortRow,
+        onReveal = { isSearchBarRevealed = true },
     )
 
     Box(
@@ -509,6 +523,9 @@ fun LocalPlaylistScreen(
                 .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                 .union(WindowInsets.ime)
                 .asPaddingValues(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(revealNestedScrollConnection),
         ) {
             playlist?.let { playlist ->
                 if (playlist.songCount == 0 && playlist.playlist.remoteSongCount == 0) {
@@ -520,63 +537,34 @@ fun LocalPlaylistScreen(
                         )
                     }
                 } else {
-                    if (!isSearching) {
-                        item(key = "playlist_header") {
-                            LocalPlaylistHeader(
-                                playlist = playlist,
-                                songs = songs,
-                                onlinePlaylist = onlinePlaylist,
-                                onShowEditDialog = { showEditDialog = true },
-                                onShowRemoveDownloadDialog = { showRemoveDownloadDialog = true },
-                                onshowDeletePlaylistDialog = { showDeletePlaylistDialog = true },
-                                onStartSearch = { isSearching = true },
-                                snackbarHostState = snackbarHostState,
-                                modifier = Modifier.animateItem(),
-                            )
-                        }
-                    }
-
-                    item(key = "controls_row") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier =
-                                Modifier
-                                    .padding(start = 16.dp)
-                                    .animateItem(),
-                        ) {
-                            SortHeader(
-                                sortType = sortType,
-                                sortDescending = sortDescending,
-                                onSortTypeChange = onSortTypeChange,
-                                onSortDescendingChange = onSortDescendingChange,
-                                sortTypeText = { sortType ->
-                                    when (sortType) {
-                                        PlaylistSongSortType.CUSTOM -> R.string.sort_by_custom
-                                        PlaylistSongSortType.CREATE_DATE -> R.string.sort_by_create_date
-                                        PlaylistSongSortType.NAME -> R.string.sort_by_name
-                                        PlaylistSongSortType.ARTIST -> R.string.sort_by_artist
-                                        PlaylistSongSortType.PLAY_TIME -> R.string.sort_by_play_time
-                                    }
-                                },
-                                modifier = Modifier.weight(1f),
-                            )
-                            if (editable) {
-                                IconButton(
-                                    onClick = { locked = !locked },
-                                    modifier = Modifier.padding(horizontal = 6.dp),
-                                ) {
-                                    Icon(
-                                        painter = painterResource(if (locked) R.drawable.lock else R.drawable.lock_open),
-                                        contentDescription = null,
-                                    )
-                                }
-                            }
-                        }
+                    item(key = "playlist_header") {
+                        LocalPlaylistHeader(
+                            playlist = playlist,
+                            songs = songs,
+                            onlinePlaylist = onlinePlaylist,
+                            onShowEditDialog = { showEditDialog = true },
+                            onShowRemoveDownloadDialog = { showRemoveDownloadDialog = true },
+                            onshowDeletePlaylistDialog = { showDeletePlaylistDialog = true },
+                            showSearchSortRow = showSearchSortRow,
+                            query = query,
+                            onQueryChange = { query = it },
+                            onClearQuery = { query = TextFieldValue() },
+                            onSortClick = {
+                                focusManager.clearFocus()
+                                showSortSheet = true
+                            },
+                            onImeSearch = { keyboardController?.hide() },
+                            editable = editable,
+                            locked = locked,
+                            onToggleLocked = { locked = !locked },
+                            snackbarHostState = snackbarHostState,
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
             }
 
-            val displayedSongs = if (isSearching) filteredSongs else mutableSongs
+            val displayedSongs = if (query.text.isNotEmpty()) filteredSongs else mutableSongs
 
             itemsIndexed(
                 items = displayedSongs,
@@ -671,7 +659,7 @@ fun LocalPlaylistScreen(
                                         )
                                     }
 
-                                    if (sortType == PlaylistSongSortType.CUSTOM && !locked && !inSelectMode && !isSearching && editable) {
+                                    if (sortType == PlaylistSongSortType.CUSTOM && !locked && !inSelectMode && query.text.isEmpty() && editable) {
                                         IconButton(
                                             onClick = { },
                                             modifier = Modifier.draggableHandle(),
@@ -760,134 +748,122 @@ fun LocalPlaylistScreen(
                             .asPaddingValues(),
                     ).align(Alignment.CenterEnd),
             scrollState = lazyListState,
-            headerItems = 2,
+            headerItems = 1,
         )
 
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = topAppBarContainerColor,
-                navigationIconContentColor = topAppBarContentColor,
-                actionIconContentColor = topAppBarContentColor,
-                titleContentColor = topAppBarContentColor,
-            ),
-            title = {
-                if (inSelectMode) {
-                    Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))
-                } else if (isSearching) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.search),
-                                style = MaterialTheme.typography.titleLarge,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+        ) {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = topAppBarContainerColor,
+                    navigationIconContentColor = topAppBarContentColor,
+                    actionIconContentColor = topAppBarContentColor,
+                    titleContentColor = topAppBarContentColor,
+                ),
+                title = {
+                    if (inSelectMode) {
+                        Text(pluralStringResource(R.plurals.n_selected, selection.size, selection.size))
+                    } else if (showTopBarTitle) {
+                        Text(
+                            text = playlist?.playlist?.name.orEmpty(),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                },
+                navigationIcon = {
+                    if (inSelectMode) {
+                        IconButton(onClick = onExitSelectionMode) {
+                            Icon(
+                                painter = painterResource(R.drawable.close),
+                                contentDescription = null,
                             )
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.titleLarge,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        colors =
-                            TextFieldDefaults.colors(
-                                focusedContainerColor = Color.Transparent,
-                                unfocusedContainerColor = Color.Transparent,
-                                focusedIndicatorColor = Color.Transparent,
-                                unfocusedIndicatorColor = Color.Transparent,
-                                disabledIndicatorColor = Color.Transparent,
-                            ),
-                        modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .focusRequester(focusRequester),
-                    )
-                } else if (showTopBarTitle) {
-                    Text(
-                        text = playlist?.playlist?.name.orEmpty(),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-            navigationIcon = {
-                if (inSelectMode) {
-                    IconButton(onClick = onExitSelectionMode) {
-                        Icon(
-                            painter = painterResource(R.drawable.close),
-                            contentDescription = null,
+                        }
+                    } else {
+                        SpotifyCircularBackButton(
+                            onClick = { navController.navigateUp() },
+                            onLongClick = { navController.backToMain() },
+                            containerColor = backButtonContainerColor,
+                            contentColor = topAppBarContentColor,
                         )
                     }
-                } else {
-                    IconButton(
-                        onClick = {
-                            if (isSearching) {
-                                isSearching = false
-                                query = TextFieldValue()
-                            } else {
-                                navController.navigateUp()
-                            }
-                        },
-                        onLongClick = {
-                            if (!isSearching) {
-                                navController.backToMain()
-                            }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.arrow_back),
-                            contentDescription = null,
+                },
+                actions = {
+                    if (inSelectMode) {
+                        Checkbox(
+                            checked = selection.size == songs.size && selection.isNotEmpty(),
+                            onCheckedChange = {
+                                if (selection.size == songs.size) {
+                                    selection.clear()
+                                } else {
+                                    selection.clear()
+                                    selection.addAll(songs.map { it.map.id })
+                                }
+                            },
                         )
+                        IconButton(
+                            enabled = selection.isNotEmpty(),
+                            onClick = {
+                                menuState.show {
+                                    SelectionSongMenu(
+                                        songSelection =
+                                            selection.mapNotNull { mapId ->
+                                                songs.find { it.map.id == mapId }?.song
+                                            },
+                                        songPosition =
+                                            selection.mapNotNull { mapId ->
+                                                songs.find { it.map.id == mapId }?.map
+                                            },
+                                        onDismiss = menuState::dismiss,
+                                        clearAction = onExitSelectionMode,
+                                    )
+                                }
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.more_vert),
+                                contentDescription = null,
+                            )
+                        }
                     }
-                }
-            },
-            actions = {
-                if (inSelectMode) {
-                    Checkbox(
-                        checked = selection.size == songs.size && selection.isNotEmpty(),
-                        onCheckedChange = {
-                            if (selection.size == songs.size) {
-                                selection.clear()
-                            } else {
-                                selection.clear()
-                                selection.addAll(songs.map { it.map.id })
-                            }
-                        },
-                    )
-                    IconButton(
-                        enabled = selection.isNotEmpty(),
-                        onClick = {
-                            menuState.show {
-                                SelectionSongMenu(
-                                    songSelection =
-                                        selection.mapNotNull { mapId ->
-                                            songs.find { it.map.id == mapId }?.song
-                                        },
-                                    songPosition =
-                                        selection.mapNotNull { mapId ->
-                                            songs.find { it.map.id == mapId }?.map
-                                        },
-                                    onDismiss = menuState::dismiss,
-                                    clearAction = onExitSelectionMode,
+                },
+            )
+
+            StickyPlaylistSearchOverlay(
+                visible = showTopBarTitle && query.text.isNotEmpty() && !inSelectMode,
+                query = query,
+                onQueryChange = { query = it },
+                onClearQuery = { query = TextFieldValue() },
+                onSortClick = {
+                    focusManager.clearFocus()
+                    showSortSheet = true
+                },
+                onImeSearch = { keyboardController?.hide() },
+                trailingContent =
+                    if (editable) {
+                        {
+                            androidx.compose.material3.IconButton(
+                                onClick = { locked = !locked },
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(
+                                        if (locked) R.drawable.lock else R.drawable.lock_open,
+                                    ),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp),
                                 )
                             }
-                        },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.more_vert),
-                            contentDescription = null,
-                        )
-                    }
-                } else if (!isSearching) {
-                    // Only search button remains in TopAppBar
-                    IconButton(
-                        onClick = { isSearching = true },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.search),
-                            contentDescription = null,
-                        )
-                    }
-                }
-            },
-        )
+                        }
+                    } else {
+                        null
+                    },
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
@@ -897,6 +873,22 @@ fun LocalPlaylistScreen(
                     .align(Alignment.BottomCenter),
         )
     }
+
+    SpotifyPlaylistSortSheet(
+        visible = showSortSheet,
+        onDismiss = { showSortSheet = false },
+        options = listOf(
+            PlaylistSongSortType.CUSTOM to R.string.sort_by_custom,
+            PlaylistSongSortType.CREATE_DATE to R.string.sort_by_create_date,
+            PlaylistSongSortType.NAME to R.string.sort_by_name,
+            PlaylistSongSortType.ARTIST to R.string.sort_by_artist,
+            PlaylistSongSortType.PLAY_TIME to R.string.sort_by_play_time,
+        ),
+        selectedOption = sortType,
+        onSelectOption = onSortTypeChange,
+        sortDescending = sortDescending,
+        onToggleSortDescending = { onSortDescendingChange(!sortDescending) },
+    )
 }
 
 @Composable
@@ -907,7 +899,15 @@ fun LocalPlaylistHeader(
     onShowEditDialog: () -> Unit,
     onShowRemoveDownloadDialog: () -> Unit,
     onshowDeletePlaylistDialog: () -> Unit,
-    onStartSearch: () -> Unit,
+    showSearchSortRow: Boolean,
+    query: TextFieldValue,
+    onQueryChange: (TextFieldValue) -> Unit,
+    onClearQuery: () -> Unit,
+    onSortClick: () -> Unit,
+    onImeSearch: () -> Unit,
+    editable: Boolean,
+    locked: Boolean,
+    onToggleLocked: () -> Unit,
     snackbarHostState: SnackbarHostState,
     modifier: Modifier,
 ) {
@@ -1067,6 +1067,42 @@ fun LocalPlaylistHeader(
                     bottom = 12.dp,
                 ),
     ) {
+        AnimatedVisibility(
+            visible = showSearchSortRow,
+            enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+            exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+        ) {
+            Column {
+                SpotifyPlaylistSearchSortRow(
+                    query = query,
+                    onQueryChange = onQueryChange,
+                    onClearQuery = onClearQuery,
+                    onSortClick = onSortClick,
+                    onImeSearch = onImeSearch,
+                    trailingContent =
+                        if (editable) {
+                            {
+                                androidx.compose.material3.IconButton(
+                                    onClick = onToggleLocked,
+                                    modifier = Modifier.size(36.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(
+                                            if (locked) R.drawable.lock else R.drawable.lock_open,
+                                        ),
+                                        contentDescription = null,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                )
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
         if (showEditNoteDialog) {
             ActionPromptDialog(
                 title = stringResource(R.string.edit_playlist_cover),

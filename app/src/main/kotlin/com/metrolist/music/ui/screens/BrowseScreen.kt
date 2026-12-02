@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -80,6 +81,10 @@ import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.PlayingIndicatorBox
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.isDeviceOffline
+import com.metrolist.music.ui.component.isOfflineErrorText
+import com.metrolist.music.ui.component.isOfflineThrowable
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
 import com.metrolist.music.ui.component.shimmer.TextPlaceholder
 import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
@@ -327,6 +332,8 @@ fun BrowseScreen(
 
     val title by viewModel.title.collectAsStateWithLifecycle()
     val items by viewModel.items.collectAsStateWithLifecycle()
+    val browseError by viewModel.error.collectAsStateWithLifecycle()
+    val context = LocalContext.current
 
     val coroutineScope = rememberCoroutineScope()
     val columns = if (LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE) 3 else 2
@@ -343,12 +350,33 @@ fun BrowseScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
-            items?.let { itemList ->
-                if (itemList.isEmpty()) {
+            if (browseError != null && items.isNullOrEmpty()) {
+                item(
+                    key = "browse_error",
+                    span = { GridItemSpan(maxLineSpan) },
+                ) {
+                    SpotifyErrorState(
+                        isOffline = isDeviceOffline(context) || isOfflineThrowable(browseError),
+                        onRetry = { viewModel.load() },
+                    )
+                }
+            } else {
+                val itemList = items
+                if (itemList == null) {
                     items(8) {
                         ShimmerHost {
                             SpotifyBrowseGridPlaceholder()
                         }
+                    }
+                } else if (itemList.isEmpty()) {
+                    item(
+                        key = "browse_empty",
+                        span = { GridItemSpan(maxLineSpan) },
+                    ) {
+                        SpotifyErrorState(
+                            isOffline = isDeviceOffline(context),
+                            onRetry = { viewModel.load() },
+                        )
                     }
                 } else {
                     items(
@@ -421,6 +449,7 @@ fun SpotifyCategoryScreen(
 ) {
     val menuState = LocalMenuState.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val columns = if (LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
     val displayTitle = categoryTitle.ifBlank { categoryId.removePrefix("curated:").replace('-', ' ') }
@@ -534,27 +563,10 @@ fun SpotifyCategoryScreen(
                     key = "spotify_category_error",
                     span = { GridItemSpan(maxLineSpan) },
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(vertical = 32.dp),
-                    ) {
-                        EmptyPlaceholder(
-                            icon = R.drawable.search,
-                            text = errorMessage ?: stringResource(R.string.error_unknown),
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        Button(
-                            onClick = { reloadTrigger++ },
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = SpotifyColors.Green,
-                                contentColor = Color.Black,
-                            ),
-                        ) {
-                            Text(text = stringResource(R.string.retry), fontWeight = FontWeight.Bold)
-                        }
-                    }
+                    SpotifyErrorState(
+                        isOffline = isOfflineErrorText(context, errorMessage),
+                        onRetry = { reloadTrigger++ },
+                    )
                 }
             } else if (playlists.isEmpty() && albums.isEmpty()) {
                 item(

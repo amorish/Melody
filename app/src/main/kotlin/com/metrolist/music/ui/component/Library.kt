@@ -470,19 +470,6 @@ inline fun <reified T : Enum<T>> LibrarySortAndSearchBar(
         Spacer(Modifier.weight(1f))
 
         androidx.compose.material3.IconButton(
-            onClick = onSearchOpen,
-            modifier = Modifier.size(36.dp),
-        ) {
-            Icon(
-                painter = painterResource(R.drawable.search),
-                contentDescription = stringResource(R.string.search),
-                modifier = Modifier.size(22.dp),
-            )
-        }
-
-        Spacer(Modifier.width(4.dp))
-
-        androidx.compose.material3.IconButton(
             onClick = { onViewTypeChange(viewType.toggle()) },
             modifier = Modifier.size(36.dp),
         ) {

@@ -53,7 +53,7 @@ fun LibraryScreen() {
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 6.dp),
+                .padding(top = 8.dp, bottom = 6.dp),
         ) {
             listOf(
                 LibraryFilter.PLAYLISTS to stringResource(R.string.filter_playlists),

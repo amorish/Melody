@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.screens
 
+import android.content.res.Configuration.ORIENTATION_LANDSCAPE
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyHorizontalGrid
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
@@ -41,10 +43,10 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -54,10 +56,15 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
@@ -75,15 +82,21 @@ import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.NavigationTitle
+import com.metrolist.music.ui.component.SpotifyErrorState
 import com.metrolist.music.ui.component.YouTubeGridItem
 import com.metrolist.music.ui.component.YouTubeListItem
+import com.metrolist.music.ui.component.isDeviceOffline
 import com.metrolist.music.ui.component.shimmer.GridItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
 import com.metrolist.music.ui.component.shimmer.TextPlaceholder
+import com.metrolist.music.ui.menu.SpotifyPlaylistMenu
 import com.metrolist.music.ui.menu.YouTubeSongMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.SnapLayoutInfoProvider
 import com.metrolist.music.ui.utils.backToMain
+import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.viewmodels.ChartsViewModel
+import com.metrolist.spotify.SpotifyMapper
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -97,23 +110,45 @@ fun ChartsScreen(
     val isPlaying by playerConnection.isEffectivelyPlaying.collectAsStateWithLifecycle()
     val mediaMetadata by playerConnection.mediaMetadata.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     val chartsPage by viewModel.chartsPage.collectAsStateWithLifecycle()
+    val isSpotifyCharts by viewModel.isSpotifyCharts.collectAsStateWithLifecycle()
+    val spotifyChartPlaylists by viewModel.spotifyChartPlaylists.collectAsStateWithLifecycle()
     val isLoading by viewModel.isLoading.collectAsStateWithLifecycle()
     val error by viewModel.error.collectAsStateWithLifecycle()
+    val isOfflineError by viewModel.isOfflineError.collectAsStateWithLifecycle()
+    val columns = if (LocalConfiguration.current.orientation == ORIENTATION_LANDSCAPE) 3 else 2
 
     val lazyListState = rememberLazyListState()
     val coroutineScope = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
-        if (chartsPage == null) {
+        if (chartsPage == null && spotifyChartPlaylists.isEmpty()) {
             viewModel.loadCharts()
         }
     }
 
     Scaffold(
+        containerColor = if (isSpotifyCharts) SpotifyColors.Background else MaterialTheme.colorScheme.background,
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.charts)) },
+                title = {
+                    Text(
+                        text = stringResource(if (isSpotifyCharts) R.string.spotify_charts else R.string.charts),
+                        fontWeight = FontWeight.Bold,
+                    )
+                },
+                colors =
+                    if (isSpotifyCharts) {
+                        TopAppBarDefaults.topAppBarColors(
+                            containerColor = SpotifyColors.Background,
+                            scrolledContainerColor = SpotifyColors.Background,
+                            titleContentColor = Color.White,
+                            navigationIconContentColor = Color.White,
+                        )
+                    } else {
+                        TopAppBarDefaults.topAppBarColors()
+                    },
                 navigationIcon = {
                     IconButton(
                         onClick = { navController.navigateUp() },
@@ -134,102 +169,148 @@ fun ChartsScreen(
                     .fillMaxSize()
                     .padding(paddingValues),
         ) {
-            if (isLoading && chartsPage == null) {
-                ShimmerHost(
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Column(
-                        modifier = Modifier.padding(16.dp),
+            if (isLoading && chartsPage == null && spotifyChartPlaylists.isEmpty()) {
+                if (isSpotifyCharts) {
+                    LazyVerticalGrid(
+                        columns = GridCells.Fixed(columns),
+                        contentPadding = PaddingValues(16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        modifier = Modifier.fillMaxSize(),
                     ) {
-                        TextPlaceholder(
-                            height = 36.dp,
-                            modifier =
-                                Modifier
-                                    .padding(12.dp)
-                                    .fillMaxWidth(0.5f),
-                        )
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.9f
-                            val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
-
-                            LazyHorizontalGrid(
-                                rows = GridCells.Fixed(4),
-                                contentPadding = PaddingValues(start = 4.dp),
+                        items(8) {
+                            ShimmerHost {
+                                SpotifyBrowseGridPlaceholder()
+                            }
+                        }
+                    }
+                } else {
+                    ShimmerHost(
+                        modifier = Modifier.fillMaxSize(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                        ) {
+                            TextPlaceholder(
+                                height = 36.dp,
                                 modifier =
                                     Modifier
-                                        .fillMaxWidth()
-                                        .height(ListItemHeight * 4),
-                            ) {
-                                items(4) {
-                                    Row(
-                                        modifier =
-                                            Modifier
-                                                .width(horizontalLazyGridItemWidth)
-                                                .padding(8.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
+                                        .padding(12.dp)
+                                        .fillMaxWidth(0.5f),
+                            )
+                            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                                val horizontalLazyGridItemWidthFactor = if (maxWidth * 0.475f >= 320.dp) 0.475f else 0.9f
+                                val horizontalLazyGridItemWidth = maxWidth * horizontalLazyGridItemWidthFactor
+
+                                LazyHorizontalGrid(
+                                    rows = GridCells.Fixed(4),
+                                    contentPadding = PaddingValues(start = 4.dp),
+                                    modifier =
+                                        Modifier
+                                            .fillMaxWidth()
+                                            .height(ListItemHeight * 4),
+                                ) {
+                                    items(4) {
+                                        Row(
                                             modifier =
                                                 Modifier
-                                                    .size(ListItemHeight - 16.dp)
-                                                    .clip(RoundedCornerShape(4.dp))
-                                                    .background(MaterialTheme.colorScheme.onSurface),
-                                        )
-                                        Spacer(modifier = Modifier.width(8.dp))
-                                        Column(
-                                            modifier = Modifier.fillMaxHeight(),
-                                            verticalArrangement = Arrangement.Center,
+                                                    .width(horizontalLazyGridItemWidth)
+                                                    .padding(8.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
                                         ) {
                                             Box(
                                                 modifier =
                                                     Modifier
-                                                        .height(16.dp)
-                                                        .width(120.dp)
+                                                        .size(ListItemHeight - 16.dp)
+                                                        .clip(RoundedCornerShape(4.dp))
                                                         .background(MaterialTheme.colorScheme.onSurface),
                                             )
-                                            Spacer(modifier = Modifier.height(8.dp))
-                                            Box(
-                                                modifier =
-                                                    Modifier
-                                                        .height(12.dp)
-                                                        .width(80.dp)
-                                                        .background(MaterialTheme.colorScheme.onSurface),
-                                            )
+                                            Spacer(modifier = Modifier.width(8.dp))
+                                            Column(
+                                                modifier = Modifier.fillMaxHeight(),
+                                                verticalArrangement = Arrangement.Center,
+                                            ) {
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .height(16.dp)
+                                                            .width(120.dp)
+                                                            .background(MaterialTheme.colorScheme.onSurface),
+                                                )
+                                                Spacer(modifier = Modifier.height(8.dp))
+                                                Box(
+                                                    modifier =
+                                                        Modifier
+                                                            .height(12.dp)
+                                                            .width(80.dp)
+                                                            .background(MaterialTheme.colorScheme.onSurface),
+                                                )
+                                            }
                                         }
                                     }
                                 }
                             }
-                        }
-                        TextPlaceholder(
-                            height = 36.dp,
-                            modifier =
-                                Modifier
-                                    .padding(vertical = 12.dp, horizontal = 12.dp)
-                                    .width(250.dp),
-                        )
-                        Row {
-                            repeat(2) {
-                                GridItemPlaceHolder()
+                            TextPlaceholder(
+                                height = 36.dp,
+                                modifier =
+                                    Modifier
+                                        .padding(vertical = 12.dp, horizontal = 12.dp)
+                                        .width(250.dp),
+                            )
+                            Row {
+                                repeat(2) {
+                                    GridItemPlaceHolder()
+                                }
                             }
                         }
                     }
                 }
-            } else if (chartsPage?.sections.isNullOrEmpty()) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
+            } else if (error != null || (if (isSpotifyCharts) spotifyChartPlaylists.isEmpty() else chartsPage?.sections.isNullOrEmpty())) {
+                SpotifyErrorState(
+                    isOffline = isOfflineError || isDeviceOffline(context),
+                    onRetry = { viewModel.loadCharts() },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            } else if (isSpotifyCharts) {
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(columns),
+                    contentPadding =
+                        PaddingValues(
+                            start = 16.dp,
+                            end = 16.dp,
+                            top = 12.dp,
+                            bottom = LocalPlayerAwareWindowInsets.current.asPaddingValues().calculateBottomPadding() + 20.dp,
+                        ),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                    modifier = Modifier.fillMaxSize(),
                 ) {
-                    Text(
-                        text = error ?: stringResource(R.string.error_unknown),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    OutlinedButton(onClick = { viewModel.loadCharts() }) {
-                        Text(stringResource(R.string.retry))
+                    items(
+                        items = spotifyChartPlaylists,
+                        key = { "sp_chart_${it.id}" },
+                    ) { playlist ->
+                        val trackCount = playlist.tracks?.total ?: 0
+                        val subtitle = joinByBullet(
+                            playlist.owner?.displayName?.takeIf { it.isNotBlank() },
+                            trackCount.takeIf { it > 0 }?.let { pluralStringResource(R.plurals.n_song, it, it) },
+                        )
+                        SpotifyBrowseGridCard(
+                            title = playlist.name,
+                            subtitle = subtitle,
+                            thumbnailUrl = SpotifyMapper.getPlaylistThumbnail(playlist),
+                            onClick = { navController.navigate("spotify_playlist/${playlist.id}") },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                menuState.show {
+                                    SpotifyPlaylistMenu(
+                                        playlist = playlist,
+                                        onNavigate = { navController.navigate("spotify_playlist/${playlist.id}") },
+                                        onDismiss = menuState::dismiss,
+                                    )
+                                }
+                            },
+                            modifier = Modifier.animateItem(),
+                        )
                     }
                 }
             } else {

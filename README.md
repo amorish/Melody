@@ -1,5 +1,6 @@
 <div align="center">
-<img src="assets/melody_logo.png" width="150" alt="Melody Logo" style="display: block; margin: 0 auto"/>
+<img src="assets/git_banner.webp" width="100%" alt="Melody Banner" style="border-radius: 12px; margin-bottom: 16px"/>
+<img src="assets/melody_logo.png" width="140" alt="Melody Logo" style="display: block; margin: 0 auto"/>
 <h1>Melody</h1>
 <p>A Spotify-styled Android music client that fuses Spotify personalization and YouTube Music streaming</p>
 
@@ -25,10 +26,11 @@
 ## Features
 
 ### Spotify-Inspired UI & UX
-- **True dark Spotify palette** — Deep `#121212` background with `#1ED760` / `#1DB954` highlights, high-contrast white headers, `#B3B3B3` metadata, and sleek pill action buttons
-- **Redesigned Home, Search & Library** — Compact 2-column SpeedDial quick-pick tiles, horizontal content carousels, white Search pill trigger with vibrant 2-column **Browse all** genre/mood tiles, and clean Library filter chips
-- **Floating MiniPlayer & Now Playing** — Dynamically artwork-tinted floating MiniPlayer with bottom progress bar, full-bleed Now Playing layout with `"PLAYING FROM"` context header, white circular Play/Pause button, and green active states
-- **Consistent secondary screens** — Artwork-tinted gradient headers for Albums, Playlists, Artists, and Podcasts, plus Spotify dark cards across Settings, Integrations, Equalizer, Listen Together, Recognition, Dialogs, and Menus
+- **True dark Spotify palette & monochrome branding** — Crisp white-on-charcoal gradient logo (`#0E0E0E` -> `#383838`), deep `#121212` background, `#1ED760` / `#1DB954` highlights, `#B3B3B3` metadata, and pill action buttons
+- **Redesigned Home, Search & Library** — Top-row **Shuffle** quick action pill, compact 2-column SpeedDial tiles, horizontal carousels (**Throwback**, **Today's biggest hits**, **Best of artists**, **Albums featuring songs you like**, **Charts**), white Search bar with green-circle mic recognizer, **Spotify Charts** browse category, 3-column Library grid, and inline **Search Your Library**
+- **Unified Playlist Pull-Down Search & Sort** — Artwork-tinted gradient headers, single circular back button, pull-down `"Find in playlist"` search bar, and Spotify-style `"Sort by"` bottom sheet across Liked Songs and all playlists
+- **Floating MiniPlayer & Now Playing** — Artwork-tinted floating MiniPlayer, full-bleed Now Playing layout with `"Playing from"` header, smooth synchronized lyrics transitions, white circular Play/Pause button, and bottom lyrics preview card
+- **Profile Drawer, Last.fm Reports & Adjustable Widget** — Profile sidebar drawer with Recents, Stats (**Last.fm Reports & Charts** tab with scrobbles, top artists, tracks & albums), Settings, Share Profile, and View Profile in Spotify, plus an adjustable dark Spotify-style home widget (compact bar or 2x2 quick shortcuts) & clean offline/retry states
 
 ### Spotify Integration
 - **Spotify as search source** — Search results powered by Spotify, with automatic YouTube Music matching for playback
@@ -61,10 +63,11 @@
 ## Download
 
 <div align="center">
-<a href="https://github.com/amorish/Melody/releases"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="82"></a>
+  <a href="https://github.com/amorish/Melody/releases/latest"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="82" align="center"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Famorish%2FMelody"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/refs/heads/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55" align="center"></a>
 </div>
 
-> **First time here?** Open the [Releases page](https://github.com/amorish/Melody/releases), download the latest **`Melody.apk`** file, and install it on your Android device (you may need to allow installation from unknown sources in your device settings).
+> **First time here?** Open the [Releases page](https://github.com/amorish/Melody/releases/latest), download the latest **`Melody.apk`** (or **`Melody-with-Google-Cast.apk`** if you need Cast support), and install it on your Android device — or tap **Get it on Obtainium** to track and auto-update directly in [Obtainium](https://obtainium.imranr.dev/).
 
 ## How the Integrations Work
 

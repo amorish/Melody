@@ -53,6 +53,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -102,7 +103,9 @@ import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.HideOnScrollFAB
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.NavigationTitle
+import com.metrolist.music.ui.component.SpotifyErrorState
 import com.metrolist.music.ui.component.YouTubeListItem
+import com.metrolist.music.ui.component.isDeviceOffline
 import com.metrolist.music.ui.component.shimmer.ListItemPlaceHolder
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
 import com.metrolist.music.ui.menu.YouTubeAlbumMenu
@@ -130,6 +133,7 @@ fun OnlineSearchResult(
     savedStateHandle: SavedStateHandle? = null
 ) {
     val navController = LocalNavController.current
+    val context = LocalContext.current
     val database = LocalDatabase.current
     val menuState = LocalMenuState.current
     val playerConnection = LocalPlayerConnection.current ?: return
@@ -624,11 +628,20 @@ fun OnlineSearchResult(
                         }
                     }
 
-                    if (isShowingSummary && searchSummary == null || !isShowingSummary && itemsPage == null) {
-                        item {
-                            ShimmerHost {
-                                repeat(8) {
-                                    ListItemPlaceHolder()
+                    if ((isShowingSummary && searchSummary == null) || (!isShowingSummary && itemsPage == null)) {
+                        if (viewModel.loadError != null || isDeviceOffline(context)) {
+                            item {
+                                SpotifyErrorState(
+                                    isOffline = viewModel.isOfflineError || isDeviceOffline(context),
+                                    onRetry = { viewModel.retry() },
+                                )
+                            }
+                        } else {
+                            item {
+                                ShimmerHost {
+                                    repeat(8) {
+                                        ListItemPlaceHolder()
+                                    }
                                 }
                             }
                         }

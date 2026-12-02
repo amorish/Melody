@@ -33,6 +33,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.TextContent
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
@@ -1358,6 +1361,81 @@ object Spotify {
             )
         }
 
+    /**
+     * Fetches official & curated Spotify playlists for editorial sections (Home rows
+     * and Search -> Charts). Tries category playlists first, then fans out GQL searches
+     * across [queries] concurrently, preferring Spotify-owned playlists.
+     */
+    suspend fun editorialPlaylistsByQueries(
+        categoryId: String,
+        queries: List<String>,
+        limitPerQuery: Int = 6,
+        maxTotal: Int = 18,
+    ): Result<List<SpotifyPlaylist>> =
+        runCatching {
+            val collected = mutableListOf<SpotifyPlaylist>()
+            if (categoryId.isNotBlank()) {
+                runCatching {
+                    val root = authenticatedGetJson(
+                        endpoint = "browse/categories/$categoryId/playlists",
+                        failFastOn429 = true,
+                    ) {
+                        parameter("limit", maxTotal.coerceIn(1, 50))
+                        parameter("offset", 0)
+                    }
+                    parseRestPagingItems<SpotifyPlaylist>(root.obj("playlists"))
+                        .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+                }.getOrNull()?.let { collected.addAll(it) }
+            }
+
+            if (collected.size < maxTotal && queries.isNotEmpty()) {
+                val searched = coroutineScope {
+                    queries.map { q ->
+                        async {
+                            search(
+                                query = q,
+                                types = listOf("playlist"),
+                                limit = limitPerQuery,
+                            ).getOrNull()?.playlists?.items.orEmpty()
+                        }
+                    }.awaitAll().flatten()
+                }
+                collected.addAll(searched)
+            }
+
+            collected
+                .filter { it.id.isNotBlank() && it.name.isNotBlank() }
+                .distinctBy { it.id }
+                .sortedByDescending { it.owner?.displayName.equals("Spotify", ignoreCase = true) }
+                .take(maxTotal)
+        }
+
+    /**
+     * Fetches official Spotify Charts playlists (Top 50 Global/Regional, Viral 50, Hot Hits).
+     * Shared between the Home "Charts" shelf and the Search -> Charts screen.
+     */
+    suspend fun spotifyChartsPlaylists(limit: Int = 24): Result<List<SpotifyPlaylist>> =
+        runCatching {
+            val raw = editorialPlaylistsByQueries(
+                categoryId = "toplists",
+                queries = listOf("Top 50", "Top Songs Global", "Viral 50", "Hot Hits"),
+                limitPerQuery = 8,
+                maxTotal = limit * 2,
+            ).getOrThrow()
+
+            raw.sortedByDescending { playlist ->
+                val ownerScore = if (playlist.owner?.displayName.equals("Spotify", ignoreCase = true)) 100 else 0
+                val name = playlist.name.lowercase()
+                val chartScore = when {
+                    name.startsWith("top 50") || name.startsWith("top songs") -> 50
+                    name.startsWith("viral 50") || name.startsWith("viral songs") -> 40
+                    name.startsWith("hot hits") || name.contains("chart") -> 30
+                    else -> 0
+                }
+                ownerScore + chartScore
+            }.take(limit)
+        }
+
     private fun parseGqlSearchAlbum(data: JsonObject): SpotifyAlbum {
         val uri = data.str("uri") ?: ""
         return SpotifyAlbum(
@@ -1527,13 +1605,16 @@ object Spotify {
             )
         }
 
-    private fun parseHomeSection(sectionObj: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedSection? {
+    internal fun parseHomeSection(sectionObj: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedSection? {
         val sectionData = sectionObj.obj("data") ?: return null
         val typename = sectionData.str("__typename") ?: return null
         val titleObj = sectionData.obj("title")
+            ?: sectionData.obj("header")?.obj("title")
+            ?: sectionObj.obj("header")?.obj("title")
         val title = titleObj?.str("transformedLabel")
             ?: titleObj?.str("translatedBaseText")
             ?: titleObj?.str("text")
+            ?: sectionData.str("label")
 
         val sectionItems = sectionObj.obj("sectionItems")
         val totalCount = sectionItems?.int("totalCount") ?: 0
@@ -1555,23 +1636,40 @@ object Spotify {
         )
     }
 
-    private fun parseHomeItem(itemObj: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedItem? {
+    internal fun parseHomeItem(itemObj: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedItem? {
         val content = itemObj.obj("content") ?: return null
-        val wrapper = content.str("__typename") ?: return null
-        val data = content.obj("data") ?: return null
+        val data = content.obj("data") ?: content
+        val wrapper = content.str("__typename") ?: data.str("__typename")
+        val fallbackUri = data.str("uri")
+            ?: data.str("_uri")
+            ?: content.str("uri")
+            ?: itemObj.str("uri")
 
-        return when (wrapper) {
-            "PlaylistResponseWrapper" -> parseHomePlaylist(data)
-            "AlbumResponseWrapper" -> parseHomeAlbum(data)
-            "ArtistResponseWrapper" -> parseHomeArtist(data)
+        return when {
+            wrapper == "PlaylistResponseWrapper" ||
+                wrapper == "Playlist" ||
+                fallbackUri?.startsWith("spotify:playlist:") == true ->
+                parseHomePlaylist(data, fallbackUri)
+            wrapper == "AlbumResponseWrapper" ||
+                wrapper == "Album" ||
+                fallbackUri?.startsWith("spotify:album:") == true ->
+                parseHomeAlbum(data, fallbackUri)
+            wrapper == "ArtistResponseWrapper" ||
+                wrapper == "Artist" ||
+                fallbackUri?.startsWith("spotify:artist:") == true ->
+                parseHomeArtist(data, fallbackUri)
             else -> null
         }
     }
 
-    private fun parseHomePlaylist(data: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedItem.Playlist? {
-        val uri = data.str("uri") ?: return null
+    private fun parseHomePlaylist(
+        data: JsonObject,
+        fallbackUri: String? = null,
+    ): com.metrolist.spotify.models.SpotifyHomeFeedItem.Playlist? {
+        val uri = data.str("uri") ?: data.str("_uri") ?: fallbackUri ?: return null
         val imageItem = data.obj("images")?.arr("items")?.firstOrNull()?.jsonObject
-        val imageUrl = imageItem?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
+        val imageUrl = imageItem?.arr("sources")?.lastOrNull()?.jsonObject?.str("url")
+            ?: imageItem?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
         val colorHex = imageItem?.obj("extractedColors")?.obj("colorDark")?.str("hex")
         val madeFor =
             data.arr("attributes")
@@ -1592,14 +1690,18 @@ object Spotify {
         )
     }
 
-    private fun parseHomeAlbum(data: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedItem.Album? {
-        val uri = data.str("uri") ?: return null
+    private fun parseHomeAlbum(
+        data: JsonObject,
+        fallbackUri: String? = null,
+    ): com.metrolist.spotify.models.SpotifyHomeFeedItem.Album? {
+        val uri = data.str("uri") ?: data.str("_uri") ?: fallbackUri ?: return null
         val artists =
             data.obj("artists")?.arr("items")?.mapNotNull {
                 parseGqlSimpleArtist(it.jsonObject)
             } ?: emptyList()
         val imageUrl =
-            data.obj("coverArt")?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
+            data.obj("coverArt")?.arr("sources")?.lastOrNull()?.jsonObject?.str("url")
+                ?: data.obj("coverArt")?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
 
         return com.metrolist.spotify.models.SpotifyHomeFeedItem.Album(
             uri = uri,
@@ -1611,12 +1713,17 @@ object Spotify {
         )
     }
 
-    private fun parseHomeArtist(data: JsonObject): com.metrolist.spotify.models.SpotifyHomeFeedItem.Artist? {
-        val uri = data.str("uri") ?: return null
+    private fun parseHomeArtist(
+        data: JsonObject,
+        fallbackUri: String? = null,
+    ): com.metrolist.spotify.models.SpotifyHomeFeedItem.Artist? {
+        val uri = data.str("uri") ?: data.str("_uri") ?: fallbackUri ?: return null
         val profile = data.obj("profile")
         val imageUrl =
             data.obj("visuals")?.obj("avatarImage")
-                ?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
+                ?.arr("sources")?.lastOrNull()?.jsonObject?.str("url")
+                ?: data.obj("visuals")?.obj("avatarImage")
+                    ?.arr("sources")?.firstOrNull()?.jsonObject?.str("url")
         return com.metrolist.spotify.models.SpotifyHomeFeedItem.Artist(
             uri = uri,
             id = uri.substringAfterLast(":"),

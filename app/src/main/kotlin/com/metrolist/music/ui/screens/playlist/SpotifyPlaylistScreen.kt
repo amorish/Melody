@@ -7,14 +7,17 @@ package com.metrolist.music.ui.screens.playlist
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -22,16 +25,16 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBars
-import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -51,8 +54,6 @@ import androidx.compose.material3.SwipeToDismissBox
 import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TextField
-import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.TopAppBarScrollBehavior
@@ -74,16 +75,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -105,8 +107,14 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
-import com.metrolist.music.ui.component.SortHeader
+import com.metrolist.music.ui.component.SpotifyCircularBackButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
+import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
+import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
+import com.metrolist.music.ui.component.isOfflineErrorText
+import com.metrolist.music.ui.component.rememberPullDownSearchConnection
 import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
 import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
@@ -134,7 +142,6 @@ import kotlinx.coroutines.withContext
 import timber.log.Timber
 import sh.calvin.reorderable.ReorderableItem
 import sh.calvin.reorderable.rememberReorderableLazyListState
-import androidx.compose.ui.focus.focusRequester
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -180,13 +187,17 @@ fun SpotifyPlaylistScreen(
     val coroutineScope = rememberCoroutineScope()
     val lazyListState = rememberLazyListState()
     val pullRefreshState = rememberPullToRefreshState()
+    val focusManager = LocalFocusManager.current
+    val keyboardController = LocalSoftwareKeyboardController.current
 
     val mapper = remember { SpotifyYouTubeMapper(database) }
 
-    var isSearching by rememberSaveable { mutableStateOf(false) }
+    var isSearchBarRevealed by rememberSaveable { mutableStateOf(false) }
+    var showSortSheet by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
+    val showSearchSortRow = isSearchBarRevealed || query.text.isNotEmpty()
 
     var showRenameDialog by rememberSaveable { mutableStateOf(false) }
     var showOverflowMenu by remember { mutableStateOf(false) }
@@ -240,7 +251,7 @@ fun SpotifyPlaylistScreen(
         }
     }
 
-    val headerItems = 2
+    val headerItems = 1
     var dragInfo by remember { mutableStateOf<Pair<Int, Int>?>(null) }
     val reorderableState = rememberReorderableLazyListState(
         lazyListState = lazyListState,
@@ -266,40 +277,73 @@ fun SpotifyPlaylistScreen(
         }
     }
 
-    val focusRequester = remember { FocusRequester() }
-    LaunchedEffect(isSearching) {
-        if (isSearching) {
-            focusRequester.requestFocus()
-        }
-    }
-
-    BackHandler(enabled = isSearching) {
-        isSearching = false
+    BackHandler(enabled = query.text.isNotEmpty()) {
         query = TextFieldValue()
+        focusManager.clearFocus()
     }
 
     val density = LocalDensity.current
     val systemBarsTopPadding = WindowInsets.systemBars.asPaddingValues().calculateTopPadding()
-    val headerScrollThresholdPx = remember(density) { with(density) { 260.dp.roundToPx() } }
+    val headerScrollThresholdPx = remember(density, showSearchSortRow) {
+        with(density) { (if (showSearchSortRow) 240.dp else 184.dp).roundToPx() }
+    }
     val isScrolledPastHeader by remember {
         derivedStateOf {
             lazyListState.firstVisibleItemIndex > 0 ||
                 lazyListState.firstVisibleItemScrollOffset > headerScrollThresholdPx
         }
     }
-    val showSolidTopBar = isSearching || isScrolledPastHeader
     val topAppBarContainerColor by animateColorAsState(
-        targetValue = if (showSolidTopBar) {
-            MaterialTheme.colorScheme.background.copy(alpha = 0.96f)
+        targetValue = if (isScrolledPastHeader) {
+            SpotifyColors.Background.copy(alpha = 0.96f)
         } else {
             Color.Transparent
         },
-        label = "topAppBarContainerColor",
+        label = "spotifyPlaylistTopAppBarColor",
     )
-    val topAppBarContentColor by animateColorAsState(
-        targetValue = if (showSolidTopBar) MaterialTheme.colorScheme.onSurface else Color.White,
-        label = "topAppBarContentColor",
+    val backButtonContainerColor by animateColorAsState(
+        targetValue = if (isScrolledPastHeader) {
+            Color.Transparent
+        } else {
+            Color.Black.copy(alpha = 0.36f)
+        },
+        label = "spotifyPlaylistBackButtonColor",
     )
+    val revealNestedScrollConnection = rememberPullDownSearchConnection(
+        lazyListState = lazyListState,
+        isSearchRowVisible = showSearchSortRow,
+        onReveal = { isSearchBarRevealed = true },
+    )
+
+    val triggerDownloadAll: () -> Unit = {
+        Timber.d("SpotifyPlaylistDownload: started, ${tracks.size} tracks")
+        coroutineScope.launch {
+            var resolved = 0
+            var skipped = 0
+            tracks.forEach { track ->
+                val metadata = mapper.mapToYouTube(track)
+                if (metadata == null) {
+                    skipped++
+                    Timber.w("SpotifyPlaylistDownload: SKIP '${track.name}' — no YouTube match")
+                    return@forEach
+                }
+                resolved++
+                Timber.d("SpotifyPlaylistDownload: queuing '${track.name}' -> yt:${metadata.id}")
+                val downloadRequest = DownloadRequest
+                    .Builder(metadata.id, metadata.id.toUri())
+                    .setCustomCacheKey(metadata.id)
+                    .setData(metadata.title.toByteArray())
+                    .build()
+                DownloadService.sendAddDownload(
+                    context,
+                    ExoDownloadService::class.java,
+                    downloadRequest,
+                    false,
+                )
+            }
+            Timber.d("SpotifyPlaylistDownload: done — $resolved queued, $skipped skipped")
+        }
+    }
 
     PullToRefreshBox(
         state = pullRefreshState,
@@ -321,6 +365,9 @@ fun SpotifyPlaylistScreen(
             contentPadding = LocalPlayerAwareWindowInsets.current
                 .only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
                 .asPaddingValues(),
+            modifier = Modifier
+                .fillMaxSize()
+                .nestedScroll(revealNestedScrollConnection),
         ) {
             // Playlist header
             item(key = "header") {
@@ -330,8 +377,43 @@ fun SpotifyPlaylistScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(spotifyHeaderGradient(headerTint))
-                        .padding(top = systemBarsTopPadding + AppBarHeight + 8.dp, bottom = 8.dp),
+                        .padding(top = systemBarsTopPadding + AppBarHeight + 8.dp, bottom = 12.dp),
                 ) {
+                    AnimatedVisibility(
+                        visible = showSearchSortRow,
+                        enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
+                        exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                    ) {
+                        Column {
+                            SpotifyPlaylistSearchSortRow(
+                                query = query,
+                                onQueryChange = { query = it },
+                                onClearQuery = { query = TextFieldValue() },
+                                onSortClick = {
+                                    focusManager.clearFocus()
+                                    showSortSheet = true
+                                },
+                                onImeSearch = { keyboardController?.hide() },
+                                trailingContent = {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = { locked = !locked },
+                                        modifier = Modifier.size(36.dp),
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(
+                                                if (locked) R.drawable.lock else R.drawable.lock_open,
+                                            ),
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                    }
+                                },
+                            )
+                            Spacer(modifier = Modifier.height(16.dp))
+                        }
+                    }
+
                     if (thumbnailUrl != null) {
                         Box(
                             modifier = Modifier.fillMaxWidth(),
@@ -350,108 +432,115 @@ fun SpotifyPlaylistScreen(
                         Spacer(modifier = Modifier.height(16.dp))
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 16.dp),
-                    ) {
-                        Column(
-                            modifier = Modifier.weight(1f),
-                        ) {
-                            Text(
-                                text = playlist?.name ?: "",
-                                style = MaterialTheme.typography.headlineSmall.copy(
-                                    fontWeight = FontWeight.Bold,
-                                ),
-                                color = Color.White,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            val ownerName = playlist?.owner?.displayName
-                            if (!ownerName.isNullOrBlank()) {
-                                Spacer(modifier = Modifier.height(4.dp))
-                                Text(
-                                    text = ownerName,
-                                    style = MaterialTheme.typography.titleSmall.copy(
-                                        fontWeight = FontWeight.SemiBold,
-                                    ),
-                                    color = Color.White,
-                                )
-                            }
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Text(
-                                text = pluralStringResource(R.plurals.n_song, tracks.size, tracks.size),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = SpotifyColors.TextSecondary,
-                            )
-                        }
-
-                        if (!isLoading && tracks.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(12.dp))
-                            SpotifyDetailActionRow(
-                                fillMaxWidth = false,
-                                contentPadding = PaddingValues(0.dp),
-                                onPlayClick = {
-                                    playerConnection.playQueue(
-                                        SpotifyPlaylistQueue(
-                                            playlistId = viewModel.playlistId,
-                                            initialTracks = sortedItems.mapNotNull { it.track },
-                                            startIndex = 0,
-                                            mapper = viewModel.mapper,
-                                            title = playlist?.name,
-                                        )
-                                    )
-                                },
-                                onShuffleClick = {
-                                    playerConnection.playQueue(
-                                        SpotifyPlaylistQueue(
-                                            playlistId = viewModel.playlistId,
-                                            initialTracks = sortedItems.mapNotNull { it.track }.shuffled(),
-                                            startIndex = 0,
-                                            mapper = viewModel.mapper,
-                                            title = playlist?.name,
-                                        )
-                                    )
-                                },
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (!isLoading && tracks.isNotEmpty()) {
-                item(key = "sort") {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
+                    Text(
+                        text = playlist?.name ?: "",
+                        style = MaterialTheme.typography.headlineSmall.copy(
+                            fontWeight = FontWeight.Bold,
+                        ),
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 16.dp),
-                    ) {
-                        SortHeader(
-                            sortType = sortType,
-                            sortDescending = sortDescending,
-                            onSortTypeChange = onSortTypeChange,
-                            onSortDescendingChange = onSortDescendingChange,
-                            sortTypeText = { type ->
-                                when (type) {
-                                    SpotifySortType.ORIGINAL -> R.string.sort_by_original
-                                    SpotifySortType.NAME -> R.string.sort_by_name
-                                    SpotifySortType.ARTIST -> R.string.sort_by_artist
-                                    SpotifySortType.DURATION -> R.string.sort_by_duration
+                    )
+                    val ownerName = playlist?.owner?.displayName
+                    if (!ownerName.isNullOrBlank()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = ownerName,
+                            style = MaterialTheme.typography.titleSmall.copy(
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 16.dp),
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = pluralStringResource(R.plurals.n_song, tracks.size, tracks.size),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SpotifyColors.TextSecondary,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+
+                    if (!isLoading && tracks.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(4.dp))
+                        SpotifyDetailActionRow(
+                            onPlayClick = {
+                                playerConnection.playQueue(
+                                    SpotifyPlaylistQueue(
+                                        playlistId = viewModel.playlistId,
+                                        initialTracks = sortedItems.mapNotNull { it.track },
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                        title = playlist?.name,
+                                    ),
+                                )
+                            },
+                            onShuffleClick = {
+                                playerConnection.playQueue(
+                                    SpotifyPlaylistQueue(
+                                        playlistId = viewModel.playlistId,
+                                        initialTracks = sortedItems.mapNotNull { it.track }.shuffled(),
+                                        startIndex = 0,
+                                        mapper = viewModel.mapper,
+                                        title = playlist?.name,
+                                    ),
+                                )
+                            },
+                            leadingActions = {
+                                androidx.compose.material3.IconButton(onClick = triggerDownloadAll) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.arrow_downward),
+                                        contentDescription = stringResource(R.string.action_download),
+                                        tint = SpotifyColors.TextSecondary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                }
+                                Box {
+                                    androidx.compose.material3.IconButton(
+                                        onClick = { showOverflowMenu = true },
+                                    ) {
+                                        Icon(
+                                            painter = painterResource(R.drawable.more_vert),
+                                            contentDescription = null,
+                                            tint = SpotifyColors.TextSecondary,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = showOverflowMenu,
+                                        onDismissRequest = { showOverflowMenu = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.spotify_rename_playlist)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    painterResource(R.drawable.edit),
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                showRenameDialog = true
+                                            },
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text(stringResource(R.string.action_download)) },
+                                            leadingIcon = {
+                                                Icon(
+                                                    painterResource(R.drawable.download),
+                                                    contentDescription = null,
+                                                )
+                                            },
+                                            onClick = {
+                                                showOverflowMenu = false
+                                                triggerDownloadAll()
+                                            },
+                                        )
+                                    }
                                 }
                             },
-                            modifier = Modifier.weight(1f),
                         )
-                        androidx.compose.material3.IconButton(
-                            onClick = { locked = !locked },
-                            modifier = Modifier.padding(horizontal = 6.dp),
-                        ) {
-                            Icon(
-                                painter = painterResource(
-                                    if (locked) R.drawable.lock else R.drawable.lock_open,
-                                ),
-                                contentDescription = null,
-                            )
-                        }
                     }
                 }
             }
@@ -471,23 +560,10 @@ fun SpotifyPlaylistScreen(
 
             if (error != null) {
                 item(key = "error") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = error ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        androidx.compose.material3.OutlinedButton(
-                            onClick = { viewModel.retry() },
-                        ) {
-                            Text(stringResource(R.string.retry_button))
-                        }
-                    }
+                    SpotifyErrorState(
+                        isOffline = isOfflineErrorText(context, error),
+                        onRetry = { viewModel.retry() },
+                    )
                 }
             }
 
@@ -507,8 +583,8 @@ fun SpotifyPlaylistScreen(
                 }
             }
 
-            val displayItems = if (isSearching) filteredItems else mutableItems.toList()
-            val reorderEnabled = sortType == SpotifySortType.ORIGINAL && !sortDescending && !locked && !isSearching
+            val displayItems = if (query.text.isNotEmpty()) filteredItems else mutableItems.toList()
+            val reorderEnabled = sortType == SpotifySortType.ORIGINAL && !sortDescending && !locked && query.text.isEmpty()
             itemsIndexed(
                 items = displayItems,
                 key = { index, item -> item.uid ?: "item_${item.track?.id}_$index" },
@@ -520,7 +596,7 @@ fun SpotifyPlaylistScreen(
                 ) {
                     val currentTrack by rememberUpdatedState(track)
                     val thumbnailUrl = SpotifyMapper.getTrackThumbnail(track)
-                    val originalIndex = if (isSearching) {
+                    val originalIndex = if (query.text.isNotEmpty()) {
                         mutableItems.indexOfFirst { it.uid == item.uid }.coerceAtLeast(0)
                     } else {
                         index
@@ -648,163 +724,91 @@ fun SpotifyPlaylistScreen(
 
         DraggableScrollbar(
             modifier = Modifier
-                .padding(LocalPlayerAwareWindowInsets.current.asPaddingValues())
+                .padding(LocalPlayerAwareWindowInsets.current.union(WindowInsets.ime).asPaddingValues())
                 .align(Alignment.CenterEnd),
             scrollState = lazyListState,
             headerItems = headerItems,
         )
 
-        TopAppBar(
-            colors = TopAppBarDefaults.topAppBarColors(
-                containerColor = topAppBarContainerColor,
-                navigationIconContentColor = topAppBarContentColor,
-                actionIconContentColor = topAppBarContentColor,
-                titleContentColor = topAppBarContentColor,
-            ),
-            title = {
-                if (isSearching) {
-                    TextField(
-                        value = query,
-                        onValueChange = { query = it },
-                        placeholder = {
-                            Text(
-                                text = stringResource(R.string.search),
-                                style = MaterialTheme.typography.titleLarge,
-                            )
-                        },
-                        singleLine = true,
-                        textStyle = MaterialTheme.typography.titleLarge,
-                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                        colors = TextFieldDefaults.colors(
-                            focusedContainerColor = Color.Transparent,
-                            unfocusedContainerColor = Color.Transparent,
-                            focusedIndicatorColor = Color.Transparent,
-                            unfocusedIndicatorColor = Color.Transparent,
-                            disabledIndicatorColor = Color.Transparent,
-                        ),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .focusRequester(focusRequester),
-                    )
-                } else if (isScrolledPastHeader) {
-                    Text(
-                        text = playlist?.name ?: stringResource(R.string.playlists),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-            },
-            navigationIcon = {
-                IconButton(
-                    onClick = {
-                        if (isSearching) {
-                            isSearching = false
-                            query = TextFieldValue()
-                        } else {
-                            navController.navigateUp()
-                        }
-                    },
-                    onLongClick = {
-                        if (!isSearching) {
-                            navController.backToMain()
-                        }
-                    },
-                ) {
-                    Icon(
-                        painterResource(R.drawable.arrow_back),
-                        contentDescription = null,
-                    )
-                }
-            },
-            actions = {
-                if (!isSearching) {
-                    IconButton(
-                        onClick = { isSearching = true },
-                        onLongClick = {},
-                    ) {
-                        Icon(
-                            painterResource(R.drawable.search),
-                            contentDescription = null,
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.TopCenter),
+        ) {
+            TopAppBar(
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = topAppBarContainerColor,
+                    navigationIconContentColor = Color.White,
+                    actionIconContentColor = Color.White,
+                    titleContentColor = Color.White,
+                ),
+                title = {
+                    if (isScrolledPastHeader) {
+                        Text(
+                            text = playlist?.name ?: stringResource(R.string.playlists),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
                         )
                     }
+                },
+                navigationIcon = {
+                    SpotifyCircularBackButton(
+                        onClick = { navController.navigateUp() },
+                        onLongClick = { navController.backToMain() },
+                        containerColor = backButtonContainerColor,
+                        contentColor = Color.White,
+                    )
+                },
+            )
 
-                    Box {
-                        IconButton(
-                            onClick = { showOverflowMenu = true },
-                            onLongClick = {},
-                        ) {
-                            Icon(
-                                painterResource(R.drawable.more_vert),
-                                contentDescription = null,
-                            )
-                        }
-                        DropdownMenu(
-                            expanded = showOverflowMenu,
-                            onDismissRequest = { showOverflowMenu = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.spotify_rename_playlist)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(R.drawable.edit),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    showRenameDialog = true
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text(stringResource(R.string.action_download)) },
-                                leadingIcon = {
-                                    Icon(
-                                        painterResource(R.drawable.download),
-                                        contentDescription = null,
-                                    )
-                                },
-                                onClick = {
-                                    showOverflowMenu = false
-                                    Timber.d("SpotifyPlaylistDownload: started, ${tracks.size} tracks")
-                                    coroutineScope.launch {
-                                        var resolved = 0
-                                        var skipped = 0
-                                        tracks.forEach { track ->
-                                            val metadata = mapper.mapToYouTube(track)
-                                            if (metadata == null) {
-                                                skipped++
-                                                Timber.w("SpotifyPlaylistDownload: SKIP '${track.name}' — no YouTube match")
-                                                return@forEach
-                                            }
-                                            resolved++
-                                            Timber.d("SpotifyPlaylistDownload: queuing '${track.name}' -> yt:${metadata.id}")
-                                            val downloadRequest = DownloadRequest
-                                                .Builder(metadata.id, metadata.id.toUri())
-                                                .setCustomCacheKey(metadata.id)
-                                                .setData(metadata.title.toByteArray())
-                                                .build()
-                                            DownloadService.sendAddDownload(
-                                                context,
-                                                ExoDownloadService::class.java,
-                                                downloadRequest,
-                                                false,
-                                            )
-                                        }
-                                        Timber.d("SpotifyPlaylistDownload: done — $resolved queued, $skipped skipped")
-                                    }
-                                },
-                            )
-                        }
+            StickyPlaylistSearchOverlay(
+                visible = isScrolledPastHeader && query.text.isNotEmpty(),
+                query = query,
+                onQueryChange = { query = it },
+                onClearQuery = { query = TextFieldValue() },
+                onSortClick = {
+                    focusManager.clearFocus()
+                    showSortSheet = true
+                },
+                onImeSearch = { keyboardController?.hide() },
+                trailingContent = {
+                    androidx.compose.material3.IconButton(
+                        onClick = { locked = !locked },
+                        modifier = Modifier.size(36.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(
+                                if (locked) R.drawable.lock else R.drawable.lock_open,
+                            ),
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(18.dp),
+                        )
                     }
-                }
-            },
-        )
+                },
+            )
+        }
 
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier.align(Alignment.BottomCenter),
         )
     }
+
+    SpotifyPlaylistSortSheet(
+        visible = showSortSheet,
+        onDismiss = { showSortSheet = false },
+        options = listOf(
+            SpotifySortType.ORIGINAL to R.string.sort_by_original,
+            SpotifySortType.NAME to R.string.sort_by_name,
+            SpotifySortType.ARTIST to R.string.sort_by_artist,
+            SpotifySortType.DURATION to R.string.sort_by_duration,
+        ),
+        selectedOption = sortType,
+        onSelectOption = onSortTypeChange,
+        sortDescending = sortDescending,
+        onToggleSortDescending = { onSortDescendingChange(!sortDescending) },
+    )
 
     if (showRenameDialog) {
         RenamePlaylistDialog(

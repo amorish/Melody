@@ -87,6 +87,7 @@ import com.metrolist.music.db.entities.SpeedDialItem
 import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.playback.queues.ListQueue
 import com.metrolist.music.ui.component.HideOnScrollFAB
+import com.metrolist.music.ui.component.LocalLibrarySearchState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.Material3MenuGroup
 import com.metrolist.music.ui.component.Material3MenuItemData
@@ -132,6 +133,28 @@ fun LibraryPodcastsScreen(
     val sePlaylist by viewModel.sePlaylist.collectAsStateWithLifecycle()
     val podcastChannels by viewModel.podcastChannels.collectAsStateWithLifecycle()
     val rdpnPlaylist by viewModel.rdpnPlaylist.collectAsStateWithLifecycle()
+
+    val librarySearchState = LocalLibrarySearchState.current
+    val podcastSearchQuery = if (librarySearchState.active) librarySearchState.query.trim() else ""
+    val filteredSubscribedChannels = remember(subscribedChannels, podcastSearchQuery) {
+        if (podcastSearchQuery.isBlank()) subscribedChannels
+        else subscribedChannels.filter {
+            it.title.contains(podcastSearchQuery, ignoreCase = true) ||
+                it.author?.contains(podcastSearchQuery, ignoreCase = true) == true
+        }
+    }
+    val filteredPodcastChannels = remember(podcastChannels, podcastSearchQuery) {
+        if (podcastSearchQuery.isBlank()) podcastChannels
+        else podcastChannels.filter { it.title.contains(podcastSearchQuery, ignoreCase = true) }
+    }
+    val filteredDownloadedEpisodes = remember(downloadedEpisodes, podcastSearchQuery) {
+        if (podcastSearchQuery.isBlank()) downloadedEpisodes
+        else downloadedEpisodes.filter { ep ->
+            ep.song.title.contains(podcastSearchQuery, ignoreCase = true) ||
+                ep.artists.any { it.name.contains(podcastSearchQuery, ignoreCase = true) } ||
+                ep.song.albumName?.contains(podcastSearchQuery, ignoreCase = true) == true
+        }
+    }
 
     // Refresh channels when screen becomes visible (ON_RESUME)
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -191,7 +214,7 @@ fun LibraryPodcastsScreen(
                     .fillMaxWidth()
                     .horizontalScroll(rememberScrollState())
                     .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
-                    .padding(horizontal = 16.dp, vertical = 6.dp),
+                    .padding(horizontal = 16.dp, vertical = 8.dp),
             ) {
                 SpotifyPillChip(
                     label = stringResource(R.string.filter_podcasts),
@@ -258,7 +281,7 @@ fun LibraryPodcastsScreen(
 
                     // Saved podcast shows (episode playlists) from YT Music library
                     itemsIndexed(
-                        items = subscribedChannels,
+                        items = filteredSubscribedChannels,
                         key = { _, item -> item.id },
                         contentType = { _, _ -> CONTENT_TYPE_SONG },
                     ) { _, podcast ->
@@ -305,8 +328,8 @@ fun LibraryPodcastsScreen(
                                 text =
                                     pluralStringResource(
                                         R.plurals.n_channel,
-                                        podcastChannels.size,
-                                        podcastChannels.size,
+                                        filteredPodcastChannels.size,
+                                        filteredPodcastChannels.size,
                                     ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary,
@@ -315,7 +338,7 @@ fun LibraryPodcastsScreen(
                     }
 
                     itemsIndexed(
-                        items = podcastChannels,
+                        items = filteredPodcastChannels,
                         key = { _, item -> item.id },
                         contentType = { _, _ -> CONTENT_TYPE_SONG },
                     ) { _, channel ->
@@ -331,7 +354,7 @@ fun LibraryPodcastsScreen(
                         )
                     }
 
-                    if (podcastChannels.isEmpty()) {
+                    if (filteredPodcastChannels.isEmpty()) {
                         item(key = "empty") {
                             Box(
                                 modifier =
@@ -385,8 +408,8 @@ fun LibraryPodcastsScreen(
                                 text =
                                     pluralStringResource(
                                         R.plurals.n_episode,
-                                        downloadedEpisodes.size,
-                                        downloadedEpisodes.size,
+                                        filteredDownloadedEpisodes.size,
+                                        filteredDownloadedEpisodes.size,
                                     ),
                                 style = MaterialTheme.typography.titleSmall,
                                 color = MaterialTheme.colorScheme.secondary,
@@ -395,7 +418,7 @@ fun LibraryPodcastsScreen(
                     }
 
                     itemsIndexed(
-                        items = downloadedEpisodes,
+                        items = filteredDownloadedEpisodes,
                         key = { index, item -> "${item.song.id}_$index" },
                         contentType = { _, _ -> CONTENT_TYPE_SONG },
                     ) { index, episode ->
@@ -454,7 +477,7 @@ fun LibraryPodcastsScreen(
                         )
                     }
 
-                    if (downloadedEpisodes.isEmpty()) {
+                    if (filteredDownloadedEpisodes.isEmpty()) {
                         item(key = "empty") {
                             Box(
                                 modifier =

@@ -12,7 +12,17 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.Artist
+import com.metrolist.lastfm.LastFM
+import com.metrolist.lastfm.LastFmChartAlbum
+import com.metrolist.lastfm.LastFmChartArtist
+import com.metrolist.lastfm.LastFmChartTrack
+import com.metrolist.lastfm.LastFmPeriod
+import com.metrolist.lastfm.LastFmUserSummary
+import com.metrolist.music.BuildConfig
 import com.metrolist.music.constants.HideVideoSongsKey
+import com.metrolist.music.constants.LastFMApiKeyKey
+import com.metrolist.music.constants.LastFMSecretKey
+import com.metrolist.music.constants.LastFMUsernameKey
 import com.metrolist.music.constants.LastMonthlyMostPlaylistSyncKey
 import com.metrolist.music.constants.LastWeeklyMostPlaylistSyncKey
 import com.metrolist.music.constants.ShowMostStatsPlaylistsKey
@@ -20,6 +30,8 @@ import com.metrolist.music.constants.StatPeriod
 import com.metrolist.music.constants.statToPeriod
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.PlaylistEntity
+import com.metrolist.music.ui.component.isDeviceOffline
+import com.metrolist.music.ui.component.isOfflineThrowable
 import com.metrolist.music.ui.screens.OptionStats
 import com.metrolist.music.utils.dataStore
 import com.metrolist.music.utils.safeDataStoreEdit
@@ -29,6 +41,8 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
@@ -49,6 +63,20 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.collections.emptyList
 
+enum class StatsTab { LOCAL, LASTFM }
+
+data class LastFmReportState(
+    val username: String = "",
+    val isConnected: Boolean = false,
+    val isLoading: Boolean = false,
+    val isOffline: Boolean = false,
+    val hasError: Boolean = false,
+    val userSummary: LastFmUserSummary? = null,
+    val topArtists: List<LastFmChartArtist> = emptyList(),
+    val topTracks: List<LastFmChartTrack> = emptyList(),
+    val topAlbums: List<LastFmChartAlbum> = emptyList(),
+)
+
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class StatsViewModel
@@ -60,6 +88,9 @@ constructor(
     private val periodicMostPlaylistSyncMutex = Mutex()
     val selectedOption = MutableStateFlow(OptionStats.CONTINUOUS)
     val indexChips = MutableStateFlow(0)
+    val activeTab = MutableStateFlow(StatsTab.LOCAL)
+    val lastfmPeriod = MutableStateFlow(LastFmPeriod.MONTH_1)
+    val lastfmReport = MutableStateFlow(LastFmReportState())
     private val showMostStatsPlaylists =
         context.dataStore.data
             .map { it[ShowMostStatsPlaylistsKey] ?: true }
@@ -434,6 +465,115 @@ constructor(
                                 }
                             }
                     }
+            }
+        }
+    }
+
+    fun selectTab(tab: StatsTab) {
+        activeTab.value = tab
+        if (tab == StatsTab.LASTFM &&
+            !lastfmReport.value.isLoading &&
+            lastfmReport.value.topArtists.isEmpty() &&
+            lastfmReport.value.topTracks.isEmpty()
+        ) {
+            loadLastFmReports()
+        }
+    }
+
+    fun loadLastFmReports(period: LastFmPeriod = lastfmPeriod.value) {
+        lastfmPeriod.value = period
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = context.dataStore.data.first()
+            val username = prefs[LastFMUsernameKey].orEmpty().trim()
+            val apiKey = prefs[LastFMApiKeyKey].orEmpty().trim().ifBlank { BuildConfig.LASTFM_API_KEY }
+            val secret = prefs[LastFMSecretKey].orEmpty().trim().ifBlank { BuildConfig.LASTFM_SECRET }
+
+            if (apiKey.isNotBlank() && secret.isNotBlank() && !LastFM.isInitialized()) {
+                LastFM.initialize(apiKey, secret)
+            }
+
+            lastfmReport.value = lastfmReport.value.copy(
+                username = username,
+                isConnected = username.isNotBlank(),
+                isLoading = true,
+                isOffline = false,
+                hasError = false,
+            )
+
+            if (isDeviceOffline(context)) {
+                lastfmReport.value = lastfmReport.value.copy(
+                    isLoading = false,
+                    isOffline = true,
+                    hasError = true,
+                )
+                return@launch
+            }
+
+            if (!LastFM.isInitialized()) {
+                lastfmReport.value = lastfmReport.value.copy(
+                    isLoading = false,
+                    isOffline = false,
+                    hasError = true,
+                )
+                return@launch
+            }
+
+            if (username.isNotBlank()) {
+                coroutineScope {
+                    val userDeferred = async { LastFM.getUserInfo(username) }
+                    val artistsDeferred = async { LastFM.getUserTopArtists(username, period, 15) }
+                    val tracksDeferred = async { LastFM.getUserTopTracks(username, period, 15) }
+                    val albumsDeferred = async { LastFM.getUserTopAlbums(username, period, 15) }
+
+                    val userRes = userDeferred.await()
+                    val artistsRes = artistsDeferred.await()
+                    val tracksRes = tracksDeferred.await()
+                    val albumsRes = albumsDeferred.await()
+
+                    val artists = artistsRes.getOrDefault(emptyList())
+                    val tracks = tracksRes.getOrDefault(emptyList())
+                    val albums = albumsRes.getOrDefault(emptyList())
+                    val user = userRes.getOrNull()
+                    val firstFailure = userRes.exceptionOrNull()
+                        ?: artistsRes.exceptionOrNull()
+                        ?: tracksRes.exceptionOrNull()
+                        ?: albumsRes.exceptionOrNull()
+
+                    val allFailed = user == null && artists.isEmpty() && tracks.isEmpty() && albums.isEmpty() && firstFailure != null
+                    lastfmReport.value = LastFmReportState(
+                        username = username,
+                        isConnected = true,
+                        isLoading = false,
+                        isOffline = allFailed && (isDeviceOffline(context) || isOfflineThrowable(firstFailure)),
+                        hasError = allFailed,
+                        userSummary = user,
+                        topArtists = artists,
+                        topTracks = tracks,
+                        topAlbums = albums,
+                    )
+                }
+            } else {
+                coroutineScope {
+                    val artistsDeferred = async { LastFM.getGlobalTopArtists(15) }
+                    val tracksDeferred = async { LastFM.getGlobalTopTracks(15) }
+
+                    val artistsRes = artistsDeferred.await()
+                    val tracksRes = tracksDeferred.await()
+                    val artists = artistsRes.getOrDefault(emptyList())
+                    val tracks = tracksRes.getOrDefault(emptyList())
+                    val firstFailure = artistsRes.exceptionOrNull() ?: tracksRes.exceptionOrNull()
+                    val allFailed = artists.isEmpty() && tracks.isEmpty() && firstFailure != null
+
+                    lastfmReport.value = LastFmReportState(
+                        username = "",
+                        isConnected = false,
+                        isLoading = false,
+                        isOffline = allFailed && (isDeviceOffline(context) || isOfflineThrowable(firstFailure)),
+                        hasError = allFailed,
+                        topArtists = artists,
+                        topTracks = tracks,
+                    )
+                }
             }
         }
     }

@@ -46,6 +46,7 @@ import com.metrolist.music.db.entities.Album
 import com.metrolist.music.db.entities.LocalItem
 import com.metrolist.music.db.entities.Song
 import com.metrolist.music.db.entities.SpeedDialItem
+import com.metrolist.spotify.NewReleasesResponse
 import com.metrolist.spotify.models.SpotifyAlbum
 import com.metrolist.spotify.models.SpotifyArtist
 import com.metrolist.spotify.models.SpotifyHomeFeedItem
@@ -54,11 +55,19 @@ import com.metrolist.spotify.models.SpotifyImage
 import com.metrolist.spotify.models.SpotifyPlaylist
 import com.metrolist.spotify.models.SpotifyPlaylistOwner
 import com.metrolist.spotify.models.SpotifyPlaylistTracksRef
+import com.metrolist.spotify.models.SpotifyTrack
 import com.metrolist.music.extensions.filterVideoSongs
 import com.metrolist.music.extensions.toEnum
 import com.metrolist.music.models.SectionType
 import com.metrolist.music.models.SimilarRecommendation
 import com.metrolist.music.models.SpotifyHomeSection
+import com.metrolist.music.models.toMediaMetadata
+import com.metrolist.music.playback.PlayerConnection
+import com.metrolist.music.playback.SpotifyYouTubeMapper
+import com.metrolist.music.playback.queues.ListQueue
+import com.metrolist.music.playback.queues.SpotifyQueue
+import com.metrolist.music.playback.queues.YouTubeQueue
+import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.ui.screens.wrapped.WrappedAudioService
 import com.metrolist.music.ui.screens.wrapped.WrappedManager
 import com.metrolist.music.utils.NetworkConnectivityObserver
@@ -73,7 +82,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -123,6 +134,9 @@ class HomeViewModel @Inject constructor(
     val isRefreshing = MutableStateFlow(false)
     val isLoading = MutableStateFlow(false)
     val isRandomizing = MutableStateFlow(false)
+    val isNetworkConnected: StateFlow<Boolean> = networkConnectivity.networkStatus
+    val homeError = MutableStateFlow(false)
+    val homeOfflineError = MutableStateFlow(false)
 
     private val quickPicksEnum = context.dataStore.data.map {
         it[QuickPicksKey].toEnum(QuickPicks.QUICK_PICKS)
@@ -514,6 +528,8 @@ class HomeViewModel @Inject constructor(
 
     private suspend fun load() {
         isLoading.value = true
+        homeError.value = false
+        homeOfflineError.value = false
         val hideExplicit = context.dataStore.get(HideExplicitKey, false)
         val hideVideoSongs = context.dataStore.get(HideVideoSongsKey, false)
         val hideYoutubeShorts = context.dataStore.get(HideYoutubeShortsKey, false)
@@ -626,22 +642,58 @@ class HomeViewModel @Inject constructor(
 
         // Load remote content: Spotify or YouTube depending on preference
         Timber.d("spotifyHome: gate isSpotifyHome=$isSpotifyHome isSpotifyOnly=$isSpotifyOnly")
-        if (isSpotifyHome && SpotifyTokenManager.ensureAuthenticated()) {
-            Timber.d("spotifyHome: auth OK, loading Spotify sections")
-            loadSpotifyHomeSections(hideExplicit)
+        val onlineNow = networkConnectivity.isCurrentlyConnected()
+        if (isSpotifyHome) {
+            if (!onlineNow) {
+                Timber.w("spotifyHome: device offline before load")
+                spotifyHomeSections.value = null
+                homePage.value = null
+                explorePage.value = null
+                homeOfflineError.value = true
+                homeError.value = true
+            } else if (SpotifyTokenManager.ensureAuthenticated()) {
+                Timber.d("spotifyHome: auth OK, loading Spotify sections")
+                loadSpotifyHomeSections(hideExplicit)
+            } else if (!isSpotifyOnly) {
+                Timber.d("spotifyHome: falling back to YouTube home (auth failed)")
+                spotifyHomeSections.value = null
+                YouTube.home().onSuccess { page ->
+                    homePage.value = page.copy(
+                        sections = page.sections.mapNotNull { section ->
+                            val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                            if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                        }
+                    )
+                }.onFailure {
+                    homeOfflineError.value = !networkConnectivity.isCurrentlyConnected()
+                    homeError.value = true
+                    reportException(it)
+                }
+            } else {
+                homeOfflineError.value = !networkConnectivity.isCurrentlyConnected()
+                homeError.value = true
+            }
         } else if (!isSpotifyOnly) {
-            Timber.d("spotifyHome: falling back to YouTube home (auth failed or not enabled)")
+            Timber.d("spotifyHome: loading YouTube home")
             spotifyHomeSections.value = null
 
-            YouTube.home().onSuccess { page ->
-                homePage.value = page.copy(
-                    sections = page.sections.mapNotNull { section ->
-                        val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
-                        if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
-                    }
-                )
-            }.onFailure {
-                reportException(it)
+            if (!onlineNow) {
+                homePage.value = null
+                homeOfflineError.value = true
+                homeError.value = true
+            } else {
+                YouTube.home().onSuccess { page ->
+                    homePage.value = page.copy(
+                        sections = page.sections.mapNotNull { section ->
+                            val filteredItems = section.items.filterExplicit(hideExplicit).filterVideoSongs(hideVideoSongs).filterYoutubeShorts(hideYoutubeShorts)
+                            if (filteredItems.isEmpty()) null else section.copy(items = filteredItems)
+                        }
+                    )
+                }.onFailure {
+                    homeOfflineError.value = !networkConnectivity.isCurrentlyConnected()
+                    homeError.value = true
+                    reportException(it)
+                }
             }
         }
 
@@ -672,19 +724,24 @@ class HomeViewModel @Inject constructor(
     private suspend fun loadSpotifyHomeSections(hideExplicit: Boolean) {
         Timber.d("spotifyHome: loadSpotifyHomeSections() START (hideExplicit=$hideExplicit)")
         val sections = mutableListOf<SpotifyHomeSection>()
+        var anyRemoteSuccess = false
 
         try {
-            // These three sources are independent — fetch them concurrently and then
-            // assemble the sections in a fixed display order. Previously they ran
-            // strictly sequentially (~1-2.7s of chained round-trips).
-            val (profileTracks, newReleasesResult, homeResult) = coroutineScope {
-                val topTracksDeferred = async { SpotifyProfileCache.getTopTracks(context, database, limit = 20) }
+            val (profileTracks, profileArtists, likedResult, newReleasesResult, homeResult) = coroutineScope {
+                val topTracksDeferred = async { SpotifyProfileCache.getTopTracks(context, database, limit = 25) }
+                val topArtistsDeferred = async { SpotifyProfileCache.getTopArtists(context, database, limit = 10) }
+                val likedDeferred = async { Spotify.likedSongs(limit = 25) }
                 val newReleasesDeferred = async { Spotify.newReleases(limit = 20) }
                 val homeDeferred = async { Spotify.home(sectionItemsLimit = 10) }
-                Triple(topTracksDeferred.await(), newReleasesDeferred.await(), homeDeferred.await())
+                SpotifyHomeFetchBundle(
+                    topTracks = topTracksDeferred.await(),
+                    topArtists = topArtistsDeferred.await(),
+                    likedTracks = likedDeferred.await().getOrNull()?.items.orEmpty().map { it.track },
+                    newReleases = newReleasesDeferred.await(),
+                    home = homeDeferred.await(),
+                )
             }
 
-            Timber.d("spotifyHome: top tracks from profile cache = ${profileTracks.size}")
             val topTracks = (if (hideExplicit) profileTracks.filter { !it.explicit } else profileTracks)
                 .distinctBy { it.id }
             if (topTracks.isNotEmpty()) {
@@ -693,12 +750,10 @@ class HomeViewModel @Inject constructor(
                     type = SectionType.TRACKS,
                     tracks = topTracks,
                 ))
-                Timber.d("spotifyHome: added pinned section 'Your Top Tracks' (${topTracks.size} tracks)")
-            } else {
-                Timber.w("spotifyHome: no top tracks — skipping pinned section")
             }
 
             newReleasesResult.onSuccess { newReleases ->
+                anyRemoteSuccess = true
                 val albums = newReleases.albums?.items.orEmpty().distinctBy { it.id }
                 if (albums.isNotEmpty()) {
                     sections.add(SpotifyHomeSection(
@@ -706,19 +761,14 @@ class HomeViewModel @Inject constructor(
                         type = SectionType.ALBUMS,
                         albums = albums,
                     ))
-                    Timber.d("spotifyHome: added pinned section 'New Releases' (${albums.size} albums)")
-                } else {
-                    Timber.w("spotifyHome: newReleases returned 0 albums — skipping section")
                 }
             }.onFailure { e ->
                 Timber.e(e, "spotifyHome: newReleases() FAILED — ${e.javaClass.simpleName}: ${e.message}")
             }
 
             homeResult.onSuccess { feed ->
+                anyRemoteSuccess = true
                 Timber.d("spotifyHome: home() OK — greeting='${feed.greeting}' rawSections=${feed.sections.size}")
-                feed.sections.forEachIndexed { i, s ->
-                    Timber.d("spotifyHome:   raw[$i] title='${s.title}' type=${s.typename} items=${s.items.size} totalCount=${s.totalCount}")
-                }
                 val madeForPlaylistIds = feed.sections
                     .flatMap { it.items }
                     .filterIsInstance<SpotifyHomeFeedItem.Playlist>()
@@ -731,37 +781,182 @@ class HomeViewModel @Inject constructor(
                     .toSet()
 
                 val convertedSections = mergeFeedSectionsByTitle(feed.sections)
-                    .mapNotNull { raw ->
-                        convertHomeSection(raw).also { converted ->
-                            if (converted == null) {
-                                Timber.d("spotifyHome: SKIPPED '${raw.title ?: "<no title>"}' (typename=${raw.typename})")
-                            }
-                        }
-                    }
+                    .mapNotNull(::convertHomeSection)
 
                 val normalizedSections = mergeAndNormalizeSpotifyHomeSections(
                     sections = convertedSections,
                     madeForPlaylistIds = madeForPlaylistIds,
                 )
-                normalizedSections.forEach { section ->
-                    Timber.d("spotifyHome: ADDED '${section.title}' type=${section.type} items=${section.itemCount()}")
-                }
                 sections.addAll(normalizedSections)
             }.onFailure { e ->
                 Timber.e(e, "spotifyHome: home() FAILED — ${e.javaClass.simpleName}: ${e.message}")
+            }
+
+            if (sections.isNotEmpty()) {
+                spotifyHomeSections.value = sections.toList()
+            }
+
+            // Supplement missing signature Spotify Home shelves (Throwback, Today's biggest hits,
+            // Best of artists, Albums featuring songs you like, Charts) when web-player GQL omits them.
+            val existingTitles = sections.map { it.title.trim().lowercase() }
+            fun hasTitleMatching(vararg needles: String): Boolean =
+                existingTitles.any { t -> needles.any { n -> t.contains(n) } }
+
+            val likedTracks = (if (hideExplicit) likedResult.filter { !it.explicit } else likedResult)
+                .distinctBy { it.id }
+            val seedTracks = (topTracks + likedTracks).distinctBy { it.id }
+
+            val albumsFeaturingLiked =
+                if (!hasTitleMatching("albums featuring", "albums you")) {
+                    seedTracks.mapNotNull { track ->
+                        val simpleAlbum = track.album ?: return@mapNotNull null
+                        if (simpleAlbum.id.isBlank() || simpleAlbum.name.isBlank()) return@mapNotNull null
+                        SpotifyAlbum(
+                            id = simpleAlbum.id,
+                            name = simpleAlbum.name,
+                            albumType = simpleAlbum.albumType,
+                            artists = simpleAlbum.artists.ifEmpty { track.artists },
+                            images = simpleAlbum.images,
+                            releaseDate = simpleAlbum.releaseDate,
+                            uri = simpleAlbum.uri,
+                        )
+                    }.distinctBy { it.id }.take(15)
+                } else {
+                    emptyList()
+                }
+
+            val seedArtistNames =
+                (profileArtists.map { it.name } + seedTracks.flatMap { t -> t.artists.map { it.name } })
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinctBy { it.lowercase() }
+                    .take(5)
+
+            val (bestOfPlaylists, hitsPlaylists, chartsPlaylists, throwbackPlaylists) = coroutineScope {
+                val bestOfDeferred = async {
+                    if (hasTitleMatching("best of artists", "this is") || seedArtistNames.isEmpty()) {
+                        emptyList()
+                    } else {
+                        seedArtistNames.map { artistName ->
+                            async {
+                                val results = Spotify.search(
+                                    query = "This Is $artistName",
+                                    types = listOf("playlist"),
+                                    limit = 3,
+                                ).getOrNull()?.playlists?.items.orEmpty()
+                                results.firstOrNull {
+                                    it.name.contains("this is", ignoreCase = true) &&
+                                        it.owner?.displayName.equals("Spotify", ignoreCase = true)
+                                } ?: results.firstOrNull {
+                                    it.name.contains("this is", ignoreCase = true)
+                                } ?: results.firstOrNull()
+                            }
+                        }.awaitAll().filterNotNull().distinctBy { it.id }
+                    }
+                }
+                val hitsDeferred = async {
+                    if (hasTitleMatching("biggest hits", "top hits")) {
+                        emptyList()
+                    } else {
+                        Spotify.editorialPlaylistsByQueries(
+                            categoryId = "pop",
+                            queries = listOf("Today's Top Hits", "Hot Hits", "Mega Hit Mix", "Pop Rising"),
+                            limitPerQuery = 4,
+                            maxTotal = 12,
+                        ).getOrNull().orEmpty()
+                    }
+                }
+                val chartsDeferred = async {
+                    if (hasTitleMatching("chart")) {
+                        emptyList()
+                    } else {
+                        Spotify.spotifyChartsPlaylists(limit = 12).getOrNull().orEmpty()
+                    }
+                }
+                val throwbackDeferred = async {
+                    if (hasTitleMatching("throwback")) {
+                        emptyList()
+                    } else {
+                        Spotify.editorialPlaylistsByQueries(
+                            categoryId = "decades",
+                            queries = listOf("All Out 10s", "All Out 2000s", "Timeless Love Songs", "Throwback"),
+                            limitPerQuery = 4,
+                            maxTotal = 12,
+                        ).getOrNull().orEmpty()
+                    }
+                }
+                listOf(
+                    bestOfDeferred.await(),
+                    hitsDeferred.await(),
+                    chartsDeferred.await(),
+                    throwbackDeferred.await(),
+                )
+            }
+
+            if (bestOfPlaylists.size >= 2) {
+                anyRemoteSuccess = true
+                sections.add(SpotifyHomeSection(
+                    title = "spotify_best_of_artists",
+                    type = SectionType.PLAYLISTS,
+                    playlists = bestOfPlaylists,
+                ))
+            }
+            if (albumsFeaturingLiked.size >= 2) {
+                sections.add(SpotifyHomeSection(
+                    title = "spotify_albums_featuring_liked",
+                    type = SectionType.ALBUMS,
+                    albums = albumsFeaturingLiked,
+                ))
+            }
+            if (hitsPlaylists.size >= 2) {
+                anyRemoteSuccess = true
+                sections.add(SpotifyHomeSection(
+                    title = "spotify_todays_biggest_hits",
+                    type = SectionType.PLAYLISTS,
+                    playlists = hitsPlaylists,
+                ))
+            }
+            if (chartsPlaylists.size >= 2) {
+                anyRemoteSuccess = true
+                sections.add(SpotifyHomeSection(
+                    title = "spotify_charts",
+                    type = SectionType.PLAYLISTS,
+                    playlists = chartsPlaylists,
+                ))
+            }
+            if (throwbackPlaylists.size >= 2) {
+                anyRemoteSuccess = true
+                sections.add(SpotifyHomeSection(
+                    title = "spotify_throwback",
+                    type = SectionType.PLAYLISTS,
+                    playlists = throwbackPlaylists,
+                ))
             }
         } catch (e: Exception) {
             Timber.e(e, "spotifyHome: loadSpotifyHomeSections() threw ${e.javaClass.simpleName}: ${e.message}")
             reportException(e)
         }
 
+        if (sections.isEmpty() && !anyRemoteSuccess) {
+            homeOfflineError.value = !networkConnectivity.isCurrentlyConnected()
+            homeError.value = true
+        }
+
         Timber.d("spotifyHome: loadSpotifyHomeSections() END — final sections=${sections.size}")
         spotifyHomeSections.value = sections.ifEmpty { null }
-        if (sections.isEmpty()) Timber.w("spotifyHome: flow set to NULL — UI will show nothing")
+        if (sections.isEmpty()) Timber.w("spotifyHome: flow set to NULL — UI will show empty/error state")
 
         homePage.value = null
         explorePage.value = null
     }
+
+    private data class SpotifyHomeFetchBundle(
+        val topTracks: List<SpotifyTrack>,
+        val topArtists: List<SpotifyArtist>,
+        val likedTracks: List<SpotifyTrack>,
+        val newReleases: Result<NewReleasesResponse>,
+        val home: Result<com.metrolist.spotify.models.SpotifyHomeFeed>,
+    )
 
     /**
      * Spotify's GQL `home` feed frequently emits multiple separate sections with identical
@@ -1113,6 +1308,68 @@ class HomeViewModel @Inject constructor(
         // Run sync when user manually refreshes
         viewModelScope.launch(Dispatchers.IO) {
             syncUtils.tryAutoSync()
+        }
+    }
+
+    fun shuffleHome(playerConnection: PlayerConnection?) {
+        if (playerConnection == null || isRandomizing.value) return
+        viewModelScope.launch(Dispatchers.IO) {
+            isRandomizing.value = true
+            try {
+                if (useSpotifyHome.value) {
+                    val sectionTracks = spotifyHomeSections.value
+                        .orEmpty()
+                        .filter { it.type == SectionType.TRACKS }
+                        .flatMap { it.tracks }
+                    val candidateTracks =
+                        (sectionTracks + SpotifyProfileCache.getTopTracks(context, database, limit = 25))
+                            .distinctBy { it.id }
+                    val pickedTrack = candidateTracks.randomOrNull()
+                    if (pickedTrack != null) {
+                        val mapper = SpotifyYouTubeMapper(database)
+                        withContext(Dispatchers.Main) {
+                            playerConnection.playQueue(
+                                SpotifyQueue(
+                                    initialTrack = pickedTrack,
+                                    mapper = mapper,
+                                    context = context,
+                                    database = database,
+                                ),
+                            )
+                        }
+                        return@launch
+                    }
+                }
+
+                val ytItems = allYtItems.value.filterIsInstance<SongItem>()
+                val localSongs = (quickPicks.value.orEmpty() + keepListening.value.orEmpty().filterIsInstance<Song>())
+                    .distinctBy { it.id }
+
+                val queue =
+                    when {
+                        localSongs.isNotEmpty() -> {
+                            ListQueue(
+                                title = context.getString(com.metrolist.music.R.string.shuffle),
+                                items = localSongs.shuffled().map { it.toMediaItem() },
+                            )
+                        }
+                        ytItems.isNotEmpty() -> {
+                            val picked = ytItems.random()
+                            YouTubeQueue(
+                                picked.endpoint ?: WatchEndpoint(videoId = picked.id),
+                                picked.toMediaMetadata(),
+                            )
+                        }
+                        else -> null
+                    }
+                if (queue != null) {
+                    withContext(Dispatchers.Main) {
+                        playerConnection.playQueue(queue)
+                    }
+                }
+            } finally {
+                isRandomizing.value = false
+            }
         }
     }
 

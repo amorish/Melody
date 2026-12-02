@@ -77,6 +77,11 @@ fun resolveSpotifySectionTitle(section: SpotifyHomeSection): String {
         title == "spotify_discover" -> stringResource(R.string.spotify_discover)
         title == "spotify_your_playlists" -> stringResource(R.string.spotify_your_playlists)
         title == "spotify_new_releases" -> stringResource(R.string.spotify_new_releases)
+        title == "spotify_albums_featuring_liked" -> stringResource(R.string.albums_featuring_songs_you_like)
+        title == "spotify_best_of_artists" -> stringResource(R.string.best_of_artists)
+        title == "spotify_todays_biggest_hits" -> stringResource(R.string.todays_biggest_hits)
+        title == "spotify_charts" -> stringResource(R.string.spotify_charts)
+        title == "spotify_throwback" -> stringResource(R.string.throwback)
         else -> title
     }
 }

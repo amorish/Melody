@@ -7,28 +7,45 @@ package com.metrolist.music.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -47,27 +64,36 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.toMutableStateList
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.navigation.NavController
+import coil3.compose.AsyncImage
 import com.metrolist.innertube.models.Artist
 import com.metrolist.innertube.models.WatchEndpoint
 import com.metrolist.innertube.utils.parseCookieString
+import com.metrolist.lastfm.LastFmPeriod
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
 import com.metrolist.music.constants.CONTENT_TYPE_ARTIST
+import com.metrolist.music.constants.GridThumbnailHeight
 import com.metrolist.music.constants.InnerTubeCookieKey
+import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.StatPeriod
 import com.metrolist.music.extensions.toMediaItem
 import com.metrolist.music.models.toMediaMetadata
@@ -84,15 +110,21 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.LocalSongsGrid
 import com.metrolist.music.ui.component.NavigationTitle
 import com.metrolist.music.ui.component.PlaylistGridItem
+import com.metrolist.music.ui.component.SpotifyErrorState
 import com.metrolist.music.ui.component.TimeTransfer
+import com.metrolist.music.ui.component.isDeviceOffline
 import com.metrolist.music.ui.menu.AlbumMenu
 import com.metrolist.music.ui.menu.ArtistMenu
 import com.metrolist.music.ui.menu.SongMenu
+import com.metrolist.music.ui.theme.SpotifyColors
 import com.metrolist.music.ui.utils.backToMain
+import com.metrolist.music.utils.SearchRoutes
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.utils.makeTimeString
 import com.metrolist.music.utils.rememberPreference
+import com.metrolist.music.viewmodels.StatsTab
 import com.metrolist.music.viewmodels.StatsViewModel
+import java.text.NumberFormat
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import androidx.compose.ui.focus.focusRequester
@@ -158,6 +190,9 @@ fun StatsScreen(
     }
 
     val indexChips by viewModel.indexChips.collectAsStateWithLifecycle()
+    val activeTab by viewModel.activeTab.collectAsStateWithLifecycle()
+    val lastfmPeriod by viewModel.lastfmPeriod.collectAsStateWithLifecycle()
+    val lastfmReport by viewModel.lastfmReport.collectAsStateWithLifecycle()
     val mostPlayedSongs by viewModel.mostPlayedSongs.collectAsStateWithLifecycle()
     val mostPlayedSongsStats by viewModel.filteredSongs.collectAsStateWithLifecycle()
     val mostPlayedArtists by viewModel.filteredArtists.collectAsStateWithLifecycle()
@@ -322,6 +357,407 @@ fun StatsScreen(
                         artist.name.contains(query.text, ignoreCase = true)
                     }
 
+            if (!isSearching) {
+                item(key = "stats_tab_switcher") {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        val tabs = listOf(
+                            StatsTab.LOCAL to (R.string.local_stats to R.drawable.trending_up),
+                            StatsTab.LASTFM to (R.string.lastfm_reports to R.drawable.lastfm),
+                        )
+                        tabs.forEach { (tab, labelAndIcon) ->
+                            val selected = activeTab == tab
+                            Surface(
+                                shape = CircleShape,
+                                color = if (selected) SpotifyColors.Green else SpotifyColors.SurfaceElevated,
+                                modifier = Modifier
+                                    .clip(CircleShape)
+                                    .clickable { viewModel.selectTab(tab) },
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(labelAndIcon.second),
+                                        contentDescription = null,
+                                        tint = if (selected) Color.Black else Color.White,
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(labelAndIcon.first),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = if (selected) Color.Black else Color.White,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (activeTab == StatsTab.LASTFM && !isSearching) {
+                if (lastfmReport.isConnected) {
+                    item(key = "lastfm_period_chips") {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                        ) {
+                            val periods = listOf(
+                                LastFmPeriod.WEEK_1 to pluralStringResource(R.plurals.n_week, 1, 1),
+                                LastFmPeriod.MONTH_1 to pluralStringResource(R.plurals.n_month, 1, 1),
+                                LastFmPeriod.MONTH_3 to pluralStringResource(R.plurals.n_month, 3, 3),
+                                LastFmPeriod.MONTH_6 to pluralStringResource(R.plurals.n_month, 6, 6),
+                                LastFmPeriod.YEAR_1 to pluralStringResource(R.plurals.n_year, 1, 1),
+                                LastFmPeriod.ALL to stringResource(R.string.all_time),
+                            )
+                            periods.forEach { (period, label) ->
+                                val selected = lastfmPeriod == period
+                                FilterChip(
+                                    selected = selected,
+                                    onClick = { viewModel.loadLastFmReports(period) },
+                                    label = { Text(label) },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = SpotifyColors.Green,
+                                        selectedLabelColor = Color.Black,
+                                    ),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                if (lastfmReport.isLoading &&
+                    lastfmReport.topArtists.isEmpty() &&
+                    lastfmReport.topTracks.isEmpty()
+                ) {
+                    item(key = "lastfm_loading") {
+                        Box(
+                            contentAlignment = Alignment.Center,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(48.dp),
+                        ) {
+                            CircularProgressIndicator(color = SpotifyColors.Green)
+                        }
+                    }
+                } else if (lastfmReport.hasError) {
+                    item(key = "lastfm_error") {
+                        SpotifyErrorState(
+                            isOffline = lastfmReport.isOffline || isDeviceOffline(context),
+                            onRetry = { viewModel.loadLastFmReports() },
+                        )
+                    }
+                } else {
+                    if (!lastfmReport.isConnected) {
+                        item(key = "lastfm_connect_card") {
+                            Surface(
+                                shape = RoundedCornerShape(12.dp),
+                                color = SpotifyColors.SurfaceCard,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    modifier = Modifier.padding(16.dp),
+                                ) {
+                                    Icon(
+                                        painter = painterResource(R.drawable.lastfm),
+                                        contentDescription = null,
+                                        tint = Color(0xFFD51007),
+                                        modifier = Modifier.size(30.dp),
+                                    )
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = stringResource(R.string.lastfm_reports),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = Color.White,
+                                        )
+                                        Spacer(modifier = Modifier.height(2.dp))
+                                        Text(
+                                            text = stringResource(R.string.lastfm_connect_hint),
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SpotifyColors.TextSecondary,
+                                        )
+                                    }
+                                    Button(
+                                        onClick = { navController.navigate("settings/integrations/lastfm") },
+                                        shape = CircleShape,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color.White,
+                                            contentColor = Color.Black,
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.login),
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        lastfmReport.userSummary?.let { summary ->
+                            item(key = "lastfm_summary_card") {
+                                Surface(
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = SpotifyColors.SurfaceCard,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                                        modifier = Modifier.padding(16.dp),
+                                    ) {
+                                        Box(
+                                            contentAlignment = Alignment.Center,
+                                            modifier = Modifier
+                                                .size(48.dp)
+                                                .clip(CircleShape)
+                                                .background(Color(0xFFD51007).copy(alpha = 0.16f)),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(R.drawable.lastfm),
+                                                contentDescription = null,
+                                                tint = Color(0xFFD51007),
+                                                modifier = Modifier.size(26.dp),
+                                            )
+                                        }
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = "@${summary.name.ifBlank { lastfmReport.username }}",
+                                                style = MaterialTheme.typography.titleMedium,
+                                                fontWeight = FontWeight.Bold,
+                                                color = Color.White,
+                                            )
+                                            Spacer(modifier = Modifier.height(2.dp))
+                                            Text(
+                                                text = "${NumberFormat.getIntegerInstance().format(summary.playcount)} ${stringResource(R.string.lastfm_scrobbles)}",
+                                                style = MaterialTheme.typography.bodyMedium,
+                                                color = SpotifyColors.Green,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (lastfmReport.topArtists.isNotEmpty()) {
+                        item(key = "lastfm_top_artists_title") {
+                            NavigationTitle(
+                                title = stringResource(R.string.lastfm_top_artists),
+                            )
+                        }
+                        item(key = "lastfm_top_artists_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = lastfmReport.topArtists,
+                                    key = { index, artist -> "lfm_artist_${index}_${artist.name}" },
+                                ) { index, artist ->
+                                    Column(
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        modifier = Modifier
+                                            .width(GridThumbnailHeight)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                navController.navigate(SearchRoutes.resultRoute(artist.name))
+                                            }
+                                            .padding(4.dp),
+                                    ) {
+                                        AsyncImage(
+                                            model = artist.imageUrl,
+                                            contentDescription = artist.name,
+                                            contentScale = ContentScale.Crop,
+                                            placeholder = painterResource(R.drawable.artist),
+                                            error = painterResource(R.drawable.artist),
+                                            modifier = Modifier
+                                                .size(GridThumbnailHeight - 16.dp)
+                                                .clip(CircleShape)
+                                                .background(SpotifyColors.SurfaceElevated),
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "${index + 1}. ${artist.name}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            textAlign = TextAlign.Center,
+                                        )
+                                        if (artist.playcount > 0L) {
+                                            Text(
+                                                text = "${NumberFormat.getIntegerInstance().format(artist.playcount)} ${stringResource(R.string.lastfm_scrobbles)}",
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SpotifyColors.TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (lastfmReport.topTracks.isNotEmpty()) {
+                        item(key = "lastfm_top_tracks_title") {
+                            NavigationTitle(
+                                title = stringResource(R.string.lastfm_top_tracks),
+                            )
+                        }
+                        itemsIndexed(
+                            items = lastfmReport.topTracks,
+                            key = { index, track -> "lfm_track_${index}_${track.name}_${track.artistName}" },
+                        ) { index, track ->
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable {
+                                        val q = listOf(track.artistName, track.name)
+                                            .filter { it.isNotBlank() }
+                                            .joinToString(" ")
+                                        navController.navigate(SearchRoutes.resultRoute(q))
+                                    }
+                                    .padding(horizontal = 16.dp, vertical = 8.dp),
+                            ) {
+                                Text(
+                                    text = "${index + 1}",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (index < 3) SpotifyColors.Green else SpotifyColors.TextSecondary,
+                                    modifier = Modifier.width(28.dp),
+                                )
+                                AsyncImage(
+                                    model = track.imageUrl,
+                                    contentDescription = track.name,
+                                    contentScale = ContentScale.Crop,
+                                    placeholder = painterResource(R.drawable.cover_art_placeholder),
+                                    error = painterResource(R.drawable.cover_art_placeholder),
+                                    modifier = Modifier
+                                        .size(ListThumbnailSize)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(SpotifyColors.SurfaceElevated),
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = track.name,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = Color.White,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    val subtitle = joinByBullet(
+                                        track.artistName.takeIf { it.isNotBlank() },
+                                        track.playcount.takeIf { it > 0L }?.let {
+                                            "${NumberFormat.getIntegerInstance().format(it)} ${stringResource(R.string.lastfm_scrobbles)}"
+                                        },
+                                    )
+                                    if (!subtitle.isNullOrBlank()) {
+                                        Text(
+                                            text = subtitle,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = SpotifyColors.TextSecondary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    if (lastfmReport.topAlbums.isNotEmpty()) {
+                        item(key = "lastfm_top_albums_title") {
+                            NavigationTitle(
+                                title = stringResource(R.string.lastfm_top_albums),
+                            )
+                        }
+                        item(key = "lastfm_top_albums_row") {
+                            LazyRow(
+                                contentPadding = PaddingValues(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                itemsIndexed(
+                                    items = lastfmReport.topAlbums,
+                                    key = { index, album -> "lfm_album_${index}_${album.name}" },
+                                ) { index, album ->
+                                    Column(
+                                        modifier = Modifier
+                                            .width(GridThumbnailHeight)
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .clickable {
+                                                val q = listOf(album.artistName, album.name)
+                                                    .filter { it.isNotBlank() }
+                                                    .joinToString(" ")
+                                                navController.navigate(SearchRoutes.resultRoute(q))
+                                            }
+                                            .padding(4.dp),
+                                    ) {
+                                        AsyncImage(
+                                            model = album.imageUrl,
+                                            contentDescription = album.name,
+                                            contentScale = ContentScale.Crop,
+                                            placeholder = painterResource(R.drawable.cover_art_placeholder),
+                                            error = painterResource(R.drawable.cover_art_placeholder),
+                                            modifier = Modifier
+                                                .size(GridThumbnailHeight - 16.dp)
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(SpotifyColors.SurfaceElevated),
+                                        )
+                                        Spacer(modifier = Modifier.height(6.dp))
+                                        Text(
+                                            text = "${index + 1}. ${album.name}",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = Color.White,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        val albumSub = joinByBullet(
+                                            album.artistName.takeIf { it.isNotBlank() },
+                                            album.playcount.takeIf { it > 0L }?.let {
+                                                NumberFormat.getIntegerInstance().format(it)
+                                            },
+                                        )
+                                        if (!albumSub.isNullOrBlank()) {
+                                            Text(
+                                                text = albumSub,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = SpotifyColors.TextSecondary,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             item(key = "choice_chips") {
                 ChoiceChipsRow(
                     chips =
@@ -653,10 +1089,11 @@ fun StatsScreen(
                     )
                 }
             }
+            }
         }
         // FAB to shuffle most played songs
         val mostPlayedSongsTitle = stringResource(R.string.most_played_songs)
-        if (mostPlayedSongsStats.isNotEmpty() && !isSearching) {
+        if (activeTab == StatsTab.LOCAL && mostPlayedSongsStats.isNotEmpty() && !isSearching) {
             HideOnScrollFAB(
                 visible = true,
                 lazyListState = lazyListState,

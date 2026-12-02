@@ -92,6 +92,7 @@ import com.metrolist.music.ui.component.ArtistGridItem
 import com.metrolist.music.ui.component.ArtistListItem
 import com.metrolist.music.ui.component.LibrarySearchEmptyPlaceholder
 import com.metrolist.music.ui.component.LibrarySortAndSearchBar
+import com.metrolist.music.ui.component.LocalLibrarySearchState
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.PlaylistDownloadBadge
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -164,7 +165,12 @@ fun LibraryMixScreen(
 
     val (ytmSync) = rememberPreference(YtmSyncKey, true)
 
+    val librarySearchState = LocalLibrarySearchState.current
     var isSearchActive by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(librarySearchState.active, librarySearchState.query) {
+        isSearchActive = librarySearchState.active
+        viewModel.updateSearchQuery(if (librarySearchState.active) librarySearchState.query else "")
+    }
     val searchQuery by viewModel.searchQuery.collectAsState()
     val debouncedSearchQuery by viewModel.debouncedSearchQuery.collectAsState()
     val normalizedQuery = remember(isSearchActive, searchQuery, debouncedSearchQuery) {

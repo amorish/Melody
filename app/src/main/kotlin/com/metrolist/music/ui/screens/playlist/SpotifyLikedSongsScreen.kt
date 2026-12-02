@@ -116,6 +116,8 @@ import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.isOfflineErrorText
 import com.metrolist.music.ui.component.spotifyLikedHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -490,23 +492,10 @@ fun SpotifyLikedSongsScreen(
 
             if (error != null) {
                 item(key = "error") {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Text(
-                            text = error ?: "",
-                            color = MaterialTheme.colorScheme.error,
-                        )
-                        Spacer(modifier = Modifier.height(12.dp))
-                        OutlinedButton(
-                            onClick = { viewModel.retry() },
-                        ) {
-                            Text(stringResource(R.string.retry_button))
-                        }
-                    }
+                    SpotifyErrorState(
+                        isOffline = isOfflineErrorText(context, error),
+                        onRetry = { viewModel.retry() },
+                    )
                 }
             }
 

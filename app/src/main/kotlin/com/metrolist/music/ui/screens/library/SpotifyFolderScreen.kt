@@ -28,6 +28,7 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -49,7 +50,9 @@ import com.metrolist.music.db.entities.Playlist
 import com.metrolist.music.db.entities.PlaylistEntity
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.PlaylistListItem
+import com.metrolist.music.ui.component.SpotifyErrorState
 import com.metrolist.music.ui.component.SpotifyFolderListItem
+import com.metrolist.music.ui.component.isOfflineErrorText
 import com.metrolist.music.ui.utils.backToMain
 import com.metrolist.music.utils.joinByBullet
 import com.metrolist.music.viewmodels.SpotifyViewModel
@@ -74,8 +77,9 @@ fun SpotifyFolderScreen(
     val context = LocalContext.current
     var items by remember { mutableStateOf<List<SpotifyLibraryItem>?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
+    var reloadTrigger by remember { mutableIntStateOf(0) }
 
-    LaunchedEffect(folderUri) {
+    LaunchedEffect(folderUri, reloadTrigger) {
         items = null
         error = null
         spotifyViewModel.loadFolderContents(folderUri)
@@ -97,11 +101,9 @@ fun SpotifyFolderScreen(
             }
             error != null -> {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = error ?: "",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error,
-                        modifier = Modifier.padding(24.dp),
+                    SpotifyErrorState(
+                        isOffline = isOfflineErrorText(context, error),
+                        onRetry = { reloadTrigger++ },
                     )
                 }
             }

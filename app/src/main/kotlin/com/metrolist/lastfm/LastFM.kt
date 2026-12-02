@@ -13,6 +13,7 @@ import io.ktor.client.statement.bodyAsText
 import io.ktor.http.*
 import io.ktor.serialization.kotlinx.json.json
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -20,6 +21,46 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonArray
 import java.security.MessageDigest
 import kotlinx.serialization.json.jsonObject
+
+enum class LastFmPeriod(val apiValue: String) {
+    WEEK_1("7day"),
+    MONTH_1("1month"),
+    MONTH_3("3month"),
+    MONTH_6("6month"),
+    YEAR_1("12month"),
+    ALL("overall"),
+}
+
+data class LastFmUserSummary(
+    val name: String,
+    val playcount: Long,
+    val artistCount: Long?,
+    val imageUrl: String?,
+    val url: String?,
+)
+
+data class LastFmChartArtist(
+    val name: String,
+    val playcount: Long,
+    val imageUrl: String?,
+    val url: String?,
+)
+
+data class LastFmChartTrack(
+    val name: String,
+    val artistName: String,
+    val playcount: Long,
+    val imageUrl: String?,
+    val url: String?,
+)
+
+data class LastFmChartAlbum(
+    val name: String,
+    val artistName: String,
+    val playcount: Long,
+    val imageUrl: String?,
+    val url: String?,
+)
 
 object LastFM {
     var sessionKey: String? = null
@@ -225,6 +266,154 @@ object LastFM {
         )
     }
 
+    private suspend fun readGet(
+        method: String,
+        extra: Map<String, String> = emptyMap(),
+    ): JsonObject {
+        requireCredentials()
+        val response = client.get("") {
+            userAgent("Melody (https://github.com/amorish/Melody)")
+            parameter("method", method)
+            parameter("api_key", API_KEY)
+            parameter("format", "json")
+            extra.forEach { (k, v) -> parameter(k, v) }
+        }
+        val body = response.bodyAsText()
+        validateLastFmResponse(
+            method = method,
+            responseText = body,
+            statusCode = response.status.value,
+        )
+        return json.parseToJsonElement(body).jsonObject
+    }
+
+    suspend fun getUserInfo(username: String): Result<LastFmUserSummary> =
+        runCatching {
+            val root = readGet("user.getInfo", mapOf("user" to username))
+            parseUserSummary(root)
+        }
+
+    suspend fun getUserTopArtists(
+        username: String,
+        period: LastFmPeriod = LastFmPeriod.MONTH_1,
+        limit: Int = 20,
+    ): Result<List<LastFmChartArtist>> =
+        runCatching {
+            val root = readGet(
+                "user.getTopArtists",
+                mapOf("user" to username, "period" to period.apiValue, "limit" to limit.toString()),
+            )
+            parseTopArtists(root, rootKey = "topartists")
+        }
+
+    suspend fun getUserTopTracks(
+        username: String,
+        period: LastFmPeriod = LastFmPeriod.MONTH_1,
+        limit: Int = 20,
+    ): Result<List<LastFmChartTrack>> =
+        runCatching {
+            val root = readGet(
+                "user.getTopTracks",
+                mapOf("user" to username, "period" to period.apiValue, "limit" to limit.toString()),
+            )
+            parseTopTracks(root, rootKey = "toptracks")
+        }
+
+    suspend fun getUserTopAlbums(
+        username: String,
+        period: LastFmPeriod = LastFmPeriod.MONTH_1,
+        limit: Int = 20,
+    ): Result<List<LastFmChartAlbum>> =
+        runCatching {
+            val root = readGet(
+                "user.getTopAlbums",
+                mapOf("user" to username, "period" to period.apiValue, "limit" to limit.toString()),
+            )
+            parseTopAlbums(root)
+        }
+
+    suspend fun getGlobalTopArtists(limit: Int = 20): Result<List<LastFmChartArtist>> =
+        runCatching {
+            val root = readGet("chart.getTopArtists", mapOf("limit" to limit.toString()))
+            parseTopArtists(root, rootKey = "artists")
+        }
+
+    suspend fun getGlobalTopTracks(limit: Int = 20): Result<List<LastFmChartTrack>> =
+        runCatching {
+            val root = readGet("chart.getTopTracks", mapOf("limit" to limit.toString()))
+            parseTopTracks(root, rootKey = "tracks")
+        }
+
+    internal fun parseUserSummary(root: JsonObject): LastFmUserSummary {
+        val user = root["user"]?.jsonObjectOrNull()
+            ?: throw LastFmException(-1, "Missing user payload")
+        return LastFmUserSummary(
+            name = user.stringValue("name").orEmpty(),
+            playcount = user.longValue("playcount") ?: 0L,
+            artistCount = user.longValue("artist_count"),
+            imageUrl = user["image"]?.extractLargestImageUrl(),
+            url = user.stringValue("url"),
+        )
+    }
+
+    internal fun parseTopArtists(
+        root: JsonObject,
+        rootKey: String = "topartists",
+    ): List<LastFmChartArtist> =
+        root[rootKey]
+            ?.jsonObjectOrNull()
+            ?.get("artist")
+            ?.asIterable()
+            ?.mapNotNull { elem ->
+                val obj = elem.jsonObjectOrNull() ?: return@mapNotNull null
+                val name = obj.stringValue("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                LastFmChartArtist(
+                    name = name,
+                    playcount = obj.longValue("playcount") ?: obj.longValue("listeners") ?: 0L,
+                    imageUrl = obj["image"]?.extractLargestImageUrl(),
+                    url = obj.stringValue("url"),
+                )
+            }.orEmpty()
+
+    internal fun parseTopTracks(
+        root: JsonObject,
+        rootKey: String = "toptracks",
+    ): List<LastFmChartTrack> =
+        root[rootKey]
+            ?.jsonObjectOrNull()
+            ?.get("track")
+            ?.asIterable()
+            ?.mapNotNull { elem ->
+                val obj = elem.jsonObjectOrNull() ?: return@mapNotNull null
+                val name = obj.stringValue("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val artistName = obj["artist"]?.extractArtistName().orEmpty()
+                LastFmChartTrack(
+                    name = name,
+                    artistName = artistName,
+                    playcount = obj.longValue("playcount") ?: obj.longValue("listeners") ?: 0L,
+                    imageUrl = obj["image"]?.extractLargestImageUrl(),
+                    url = obj.stringValue("url"),
+                )
+            }.orEmpty()
+
+    internal fun parseTopAlbums(root: JsonObject): List<LastFmChartAlbum> =
+        root["topalbums"]
+            ?.jsonObjectOrNull()
+            ?.get("album")
+            ?.asIterable()
+            ?.mapNotNull { elem ->
+                val obj = elem.jsonObjectOrNull() ?: return@mapNotNull null
+                val name = obj.stringValue("name")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+                val artistName = obj["artist"]?.extractArtistName().orEmpty()
+                LastFmChartAlbum(
+                    name = name,
+                    artistName = artistName,
+                    playcount = obj.longValue("playcount") ?: 0L,
+                    imageUrl = obj["image"]?.extractLargestImageUrl(),
+                    url = obj.stringValue("url"),
+                )
+            }.orEmpty()
+
     // API keys passed from the app module (loaded from BuildConfig or user DataStore preferences)
     private var API_KEY = ""
     private var SECRET = ""
@@ -324,6 +513,30 @@ object LastFM {
 
     private fun JsonObject.intValue(key: String): Int? =
         stringValue(key)?.toIntOrNull()
+
+    private fun JsonObject.longValue(key: String): Long? =
+        stringValue(key)?.toLongOrNull()
+
+    private fun JsonElement.extractArtistName(): String? =
+        when (this) {
+            is JsonPrimitive -> contentOrNull
+            is JsonObject -> stringValue("name") ?: stringValue("#text")
+            else -> null
+        }
+
+    private fun JsonElement.extractLargestImageUrl(): String? {
+        val arr = (this as? JsonArray) ?: return null
+        val urls = arr.mapNotNull { item ->
+            val obj = item.jsonObjectOrNull() ?: return@mapNotNull null
+            val url = obj.stringValue("#text")?.trim()?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val size = obj.stringValue("size").orEmpty()
+            size to url
+        }
+        return urls.firstOrNull { it.first == "extralarge" }?.second
+            ?: urls.firstOrNull { it.first == "large" }?.second
+            ?: urls.firstOrNull { it.first == "mega" }?.second
+            ?: urls.lastOrNull()?.second
+    }
 
     private data class IgnoredMessage(
         val code: Int,

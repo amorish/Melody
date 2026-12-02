@@ -259,26 +259,24 @@ constructor(
             }
         }
         launch {
-            val spotifyChartsThumb = if (useSpotify) {
-                Spotify.categoryPlaylists("toplists", "Top 50", limit = 3).getOrNull()
-                    ?.playlists
-                    ?.firstNotNullOfOrNull { SpotifyMapper.getPlaylistThumbnail(it) }
-            } else {
-                null
-            }
-            val chartsThumb = spotifyChartsThumb
-                ?: YouTube.getChartsPage().getOrNull()
-                    ?.sections
-                    ?.asSequence()
-                    ?.flatMap { it.items }
-                    ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
-                    ?.thumbnail
-                ?: YouTube.browse("FEmusic_charts", null).getOrNull()
-                    ?.items
-                    ?.asSequence()
-                    ?.flatMap { it.items }
-                    ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
-                    ?.thumbnail
+            val chartsThumb =
+                if (useSpotify) {
+                    Spotify.spotifyChartsPlaylists(limit = 3).getOrNull()
+                        ?.firstNotNullOfOrNull { SpotifyMapper.getPlaylistThumbnail(it) }
+                } else {
+                    YouTube.getChartsPage().getOrNull()
+                        ?.sections
+                        ?.asSequence()
+                        ?.flatMap { it.items }
+                        ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
+                        ?.thumbnail
+                        ?: YouTube.browse("FEmusic_charts", null).getOrNull()
+                            ?.items
+                            ?.asSequence()
+                            ?.flatMap { it.items }
+                            ?.firstOrNull { !it.thumbnail.isNullOrBlank() }
+                            ?.thumbnail
+                }
             if (!chartsThumb.isNullOrBlank()) {
                 categoryThumbnails.update { it + ("charts_screen" to chartsThumb) }
             }

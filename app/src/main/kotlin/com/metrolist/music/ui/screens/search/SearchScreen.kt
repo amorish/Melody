@@ -62,6 +62,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
@@ -92,6 +93,8 @@ import com.metrolist.music.constants.SearchSourceKey
 import com.metrolist.music.db.entities.SearchHistory
 import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.ui.component.HideOnScrollFAB
+import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.isDeviceOffline
 import com.metrolist.music.ui.component.shimmer.ShimmerHost
 import com.metrolist.music.ui.screens.MoodAndGenresButtonHeight
 import com.metrolist.music.ui.screens.SpotifyCategoryCard
@@ -113,6 +116,7 @@ fun SearchScreen(
     moodsViewModel: MoodAndGenresViewModel = hiltViewModel(),
 ) {
     val navController = LocalNavController.current
+    val context = LocalContext.current
     val database = LocalDatabase.current
     val coroutineScope = rememberCoroutineScope()
     val focusManager = LocalFocusManager.current
@@ -265,11 +269,19 @@ fun SearchScreen(
                         onSelect = { searchSource = it },
                     )
 
-                    IconButton(onClick = { navController.navigate("recognition") }) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(SpotifyColors.Green)
+                            .clickable { navController.navigate("recognition") },
+                    ) {
                         Icon(
                             painter = painterResource(R.drawable.mic),
                             contentDescription = stringResource(R.string.recognize_music),
-                            tint = Color.White,
+                            tint = Color.Black,
+                            modifier = Modifier.size(20.dp),
                         )
                     }
                 }
@@ -357,7 +369,7 @@ fun SearchScreen(
 
                 val sections = browseSections
                 val allCategories = sections?.flatMap { it.items }.orEmpty()
-                if (sections == null) {
+                if (sections == null && !isDeviceOffline(context)) {
                     item(key = "browse_shimmer") {
                         ShimmerHost {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -404,28 +416,10 @@ fun SearchScreen(
                     }
                 } else {
                     item(key = "browse_empty_retry") {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(SpotifyColors.SurfaceCard)
-                                .clickable { moodsViewModel.reload() }
-                                .padding(horizontal = 14.dp, vertical = 12.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.no_results_found),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = SpotifyColors.TextSecondary,
-                            )
-                            Text(
-                                text = stringResource(R.string.retry),
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold,
-                                color = SpotifyColors.Green,
-                            )
-                        }
+                        SpotifyErrorState(
+                            isOffline = isDeviceOffline(context),
+                            onRetry = { moodsViewModel.reload() },
+                        )
                     }
                 }
             }
