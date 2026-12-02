@@ -64,7 +64,7 @@
 
 <div align="center">
   <a href="https://github.com/amorish/Melody/releases/latest"><img src="https://github.com/machiav3lli/oandbackupx/blob/034b226cea5c1b30eb4f6a6f313e4dadcbb0ece4/badge_github.png" alt="Get it on GitHub" height="82" align="center"></a>
-  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Famorish%2FMelody"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/refs/heads/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="55" align="center"></a>
+  <a href="https://apps.obtainium.imranr.dev/redirect?r=obtainium%3A%2F%2Fadd%2Fhttps%3A%2F%2Fgithub.com%2Famorish%2FMelody"><img src="https://raw.githubusercontent.com/ImranR98/Obtainium/refs/heads/main/assets/graphics/badge_obtainium.png" alt="Get it on Obtainium" height="82" align="center"></a>
 </div>
 
 > **First time here?** Open the [Releases page](https://github.com/amorish/Melody/releases/latest), download the latest **`Melody.apk`** (or **`Melody-with-Google-Cast.apk`** if you need Cast support), and install it on your Android device — or tap **Get it on Obtainium** to track and auto-update directly in [Obtainium](https://obtainium.imranr.dev/).
