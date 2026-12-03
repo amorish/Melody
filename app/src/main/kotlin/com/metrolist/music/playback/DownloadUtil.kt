@@ -20,6 +20,7 @@ import androidx.media3.exoplayer.offline.DownloadManager
 import androidx.media3.exoplayer.offline.DownloadNotificationHelper
 import androidx.media3.exoplayer.offline.DownloadRequest
 import androidx.media3.exoplayer.offline.DownloadService
+import androidx.media3.exoplayer.scheduler.Requirements
 import coil3.imageLoader
 import coil3.request.CachePolicy
 import coil3.request.ImageRequest
@@ -29,6 +30,7 @@ import com.metrolist.innertubex.extraction.ContentHints
 import com.metrolist.music.constants.AudioQuality
 import com.metrolist.music.constants.AudioQualityKey
 import com.metrolist.music.constants.AutoDownloadOnLikeKey
+import com.metrolist.music.constants.DownloadOnlyWifiKey
 import com.metrolist.music.constants.EnableSpotifyKey
 import com.metrolist.music.constants.SongSortType
 import com.metrolist.music.constants.SpotifyAccessTokenKey
@@ -318,6 +320,18 @@ constructor(
             result.values
                 .filter { it.state == Download.STATE_COMPLETED }
                 .forEach { removeFromPlayerCache(it.request.id) }
+        }
+        scope.launch {
+            context.dataStore.data
+                .map { it[DownloadOnlyWifiKey] ?: false }
+                .distinctUntilChanged()
+                .collectLatest { wifiOnly ->
+                    downloadManager.setRequirements(
+                        Requirements(
+                            if (wifiOnly) Requirements.NETWORK_UNMETERED else Requirements.NETWORK
+                        )
+                    )
+                }
         }
         scope.launch {
             context.dataStore.data

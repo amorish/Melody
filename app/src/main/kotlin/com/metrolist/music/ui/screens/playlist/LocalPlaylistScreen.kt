@@ -142,7 +142,9 @@ import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.OverlayEditButton
 import com.metrolist.music.ui.component.SongListItem
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
+import com.metrolist.music.ui.component.SpotifyCircularDownloadButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
+import com.metrolist.music.ui.component.SpotifyLibrarySaveButton
 import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
 import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
 import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
@@ -531,7 +533,7 @@ fun LocalPlaylistScreen(
                 if (playlist.songCount == 0 && playlist.playlist.remoteSongCount == 0) {
                     item(key = "empty_placeholder") {
                         EmptyPlaceholder(
-                            icon = R.drawable.music_note,
+                            icon = R.drawable.melody_logo_mark,
                             text = stringResource(R.string.playlist_is_empty),
                             modifier = Modifier.animateItem(),
                         )
@@ -1389,7 +1391,14 @@ fun LocalPlaylistHeader(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+        val queueRoute by playerConnection.queueRoute.collectAsStateWithLifecycle()
+        val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+        val isLocalPlaylistShuffled = shuffleModeEnabled &&
+            (queueRoute == "local_playlist/${playlist.id}" || queueTitle == playlist.playlist.name)
+
         SpotifyDetailActionRow(
+            shuffleActive = isLocalPlaylistShuffled,
             onPlayClick = {
                 playerConnection.playQueue(
                     ListQueue(
@@ -1406,9 +1415,40 @@ fun LocalPlaylistHeader(
                         items = songs.shuffled().map { it.song.toMediaItem() },
                         route = "local_playlist/${playlist.id}",
                     ),
+                    startShuffled = true,
                 )
             },
             leadingActions = {
+                SpotifyLibrarySaveButton(
+                    isSaved = liked,
+                    onClick = {
+                        database.query {
+                            update(playlist.playlist.toggleLike())
+                        }
+                    },
+                )
+                SpotifyCircularDownloadButton(
+                    downloadState = downloadState,
+                    onDownloadClick = {
+                        songs.forEach { song ->
+                            downloadUtil.download(song.song)
+                        }
+                    },
+                    onStopClick = {
+                        songs.forEach { song ->
+                            val st = downloadUtil.downloads.value[song.song.id]?.state
+                            if (st == Download.STATE_QUEUED || st == Download.STATE_DOWNLOADING || st == Download.STATE_RESTARTING) {
+                                DownloadService.sendRemoveDownload(
+                                    context,
+                                    ExoDownloadService::class.java,
+                                    song.song.id,
+                                    false,
+                                )
+                            }
+                        }
+                    },
+                    onRemoveClick = onShowRemoveDownloadDialog,
+                )
                 if (editable) {
                     IconButton(onClick = onShowEditDialog) {
                         Icon(

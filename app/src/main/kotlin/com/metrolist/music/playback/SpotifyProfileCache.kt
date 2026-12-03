@@ -15,6 +15,7 @@ import com.metrolist.music.utils.dataStore
 import com.metrolist.spotify.Spotify
 import com.metrolist.spotify.models.SpotifyArtist
 import com.metrolist.spotify.models.SpotifyImage
+import com.metrolist.spotify.models.SpotifySimpleAlbum
 import com.metrolist.spotify.models.SpotifyTrack
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -495,6 +496,7 @@ object SpotifyProfileCache {
                 if (tracks.isEmpty() && localSongs.isNotEmpty()) {
                     Timber.d("$TAG: No GQL/REST data — using ${localSongs.size} local songs as sole source")
                     for (song in localSongs) {
+                        val artworkUrl = (song.song.thumbnailUrl ?: song.album?.thumbnailUrl)?.takeIf { it.isNotBlank() }
                         tracks.add(
                             SpotifyTrack(
                                 id = song.song.id,
@@ -505,6 +507,13 @@ object SpotifyProfileCache {
                                         name = it.name,
                                     )
                                 },
+                                album = SpotifySimpleAlbum(
+                                    id = song.song.albumId ?: song.album?.id ?: "",
+                                    name = song.song.albumName ?: song.album?.title ?: "",
+                                    images = listOfNotNull(
+                                        artworkUrl?.let { SpotifyImage(url = it, width = 300, height = 300) },
+                                    ),
+                                ),
                                 durationMs = (song.song.duration * 1000),
                             )
                         )
@@ -531,7 +540,26 @@ object SpotifyProfileCache {
 
         // Deduplicate tracks by ID, preserving order (first occurrence wins)
         val seenIds = mutableSetOf<String>()
-        val dedupedTracks = tracks.filter { it.id.isNotEmpty() && seenIds.add(it.id) }
+        val dedupedTracks = tracks.filter { it.id.isNotEmpty() && seenIds.add(it.id) }.map { track ->
+            if (!track.album?.images.isNullOrEmpty() || database == null) {
+                track
+            } else {
+                val dbThumb = runCatching {
+                    val ytId = database.getSpotifyMatch(track.id)?.youtubeId ?: track.id
+                    database.getSongByIdBlocking(ytId)?.let { s ->
+                        s.song.thumbnailUrl ?: s.album?.thumbnailUrl
+                    }
+                }.getOrNull()?.takeIf { it.isNotBlank() }
+                if (dbThumb != null) {
+                    val album = track.album ?: SpotifySimpleAlbum(id = "", name = "")
+                    track.copy(
+                        album = album.copy(images = listOf(SpotifyImage(url = dbThumb, width = 300, height = 300))),
+                    )
+                } else {
+                    track
+                }
+            }
+        }
 
         // Build sorted artist list from accumulated data
         val sortedArtists = artistFrequency.values
@@ -643,9 +671,10 @@ object SpotifyProfileCache {
             val parsedArtists = json.decodeFromString<CachedArtistList>(artistsJson)
 
             if (parsed.tracks.isNotEmpty()) {
+                val hasBrokenArtwork = parsed.tracks.all { it.album?.images.isNullOrEmpty() }
                 cachedTracks = parsed.tracks
                 cachedArtists = parsedArtists.artists
-                lastRefreshMs = timestamp
+                lastRefreshMs = if (hasBrokenArtwork) 0L else timestamp
                 lastRefreshHadRest = hadRest
                 Timber.d(
                     "$TAG: Restored from DataStore — ${cachedTracks.size} tracks, " +

@@ -126,22 +126,24 @@ fun LocalPlaylistMenu(
 
     val menuItems =
         buildList {
-            add(
-                Material3MenuItemData(
-                    title = { Text(stringResource(R.string.edit)) },
-                    description = { Text(stringResource(R.string.edit_playlist)) },
-                    icon = {
-                        Icon(
-                            painter = painterResource(R.drawable.edit),
-                            contentDescription = null,
-                        )
-                    },
-                    onClick = {
-                        onEdit()
-                        onDismiss()
-                    },
-                ),
-            )
+            if (playlist.playlist.isEditable) {
+                add(
+                    Material3MenuItemData(
+                        title = { Text(stringResource(R.string.edit)) },
+                        description = { Text(stringResource(R.string.edit_playlist)) },
+                        icon = {
+                            Icon(
+                                painter = painterResource(R.drawable.edit),
+                                contentDescription = null,
+                            )
+                        },
+                        onClick = {
+                            onEdit()
+                            onDismiss()
+                        },
+                    ),
+                )
+            }
 
             // Show sync button only for YouTube playlists
             if (isYouTubePlaylist) {

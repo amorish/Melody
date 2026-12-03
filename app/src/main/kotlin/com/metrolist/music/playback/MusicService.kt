@@ -152,6 +152,7 @@ import com.metrolist.music.discord.DiscordActivityBuilder
 import com.metrolist.music.discord.DiscordTemplateRenderer
 import com.metrolist.music.discord.PresenceStatus
 import com.metrolist.music.constants.EnableLastFMScrobblingKey
+import com.metrolist.music.constants.EnableListenBrainzScrobblingKey
 import com.metrolist.music.constants.EnableSongCacheKey
 import com.metrolist.music.constants.PreCacheOnlyWifiKey
 import com.metrolist.music.constants.PreCacheTracksKey
@@ -159,6 +160,7 @@ import com.metrolist.music.constants.HideExplicitKey
 import com.metrolist.music.constants.HideVideoSongsKey
 import com.metrolist.music.constants.HistoryDuration
 import com.metrolist.music.constants.LastFMUseNowPlaying
+import com.metrolist.music.constants.ListenBrainzUseNowPlayingKey
 import com.metrolist.music.constants.MediaSessionConstants
 import com.metrolist.music.constants.MediaSessionConstants.CommandAddToTargetPlaylist
 import com.metrolist.music.constants.MediaSessionConstants.CommandToggleLike
@@ -1240,34 +1242,51 @@ class MusicService :
         }
 
         dataStore.data
-            .map { it[EnableLastFMScrobblingKey] ?: false }
+            .map { prefs ->
+                (prefs[EnableLastFMScrobblingKey] ?: false) to
+                    (prefs[EnableListenBrainzScrobblingKey] ?: false)
+            }
             .debounce(300)
             .distinctUntilChanged()
-            .collect(scope) { enabled ->
-                if (enabled && scrobbleManager == null) {
-                    val delayPercent = dataStore.get(ScrobbleDelayPercentKey, LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT)
-                    val minSongDuration =
-                        dataStore.get(ScrobbleMinSongDurationKey, LastFM.DEFAULT_SCROBBLE_MIN_SONG_DURATION)
-                    val delaySeconds = dataStore.get(ScrobbleDelaySecondsKey, LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS)
-                    scrobbleManager =
-                        ScrobbleManager(
-                            scope,
-                            minSongDuration = minSongDuration,
-                            scrobbleDelayPercent = delayPercent,
-                            scrobbleDelaySeconds = delaySeconds,
-                        )
-                    scrobbleManager?.useNowPlaying = dataStore.get(LastFMUseNowPlaying, false)
-                } else if (!enabled && scrobbleManager != null) {
+            .collect(scope) { (enableLastFm, enableListenBrainz) ->
+                val anyEnabled = enableLastFm || enableListenBrainz
+                if (anyEnabled) {
+                    if (scrobbleManager == null) {
+                        val delayPercent = dataStore.get(ScrobbleDelayPercentKey, LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT)
+                        val minSongDuration =
+                            dataStore.get(ScrobbleMinSongDurationKey, LastFM.DEFAULT_SCROBBLE_MIN_SONG_DURATION)
+                        val delaySeconds = dataStore.get(ScrobbleDelaySecondsKey, LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS)
+                        scrobbleManager =
+                            ScrobbleManager(
+                                scope,
+                                minSongDuration = minSongDuration,
+                                scrobbleDelayPercent = delayPercent,
+                                scrobbleDelaySeconds = delaySeconds,
+                            )
+                    }
+                    scrobbleManager?.apply {
+                        enableLastFmScrobble = enableLastFm
+                        enableLastFmNowPlaying = dataStore.get(LastFMUseNowPlaying, false)
+                        enableListenBrainzScrobble = enableListenBrainz
+                        enableListenBrainzNowPlaying = dataStore.get(ListenBrainzUseNowPlayingKey, false)
+                    }
+                } else if (scrobbleManager != null) {
                     scrobbleManager?.destroy()
                     scrobbleManager = null
                 }
             }
 
         dataStore.data
-            .map { it[LastFMUseNowPlaying] ?: false }
+            .map { prefs ->
+                (prefs[LastFMUseNowPlaying] ?: false) to
+                    (prefs[ListenBrainzUseNowPlayingKey] ?: false)
+            }
             .distinctUntilChanged()
-            .collectLatest(scope) {
-                scrobbleManager?.useNowPlaying = it
+            .collectLatest(scope) { (lastfmNowPlaying, listenBrainzNowPlaying) ->
+                scrobbleManager?.apply {
+                    enableLastFmNowPlaying = lastfmNowPlaying
+                    enableListenBrainzNowPlaying = listenBrainzNowPlaying
+                }
             }
 
         dataStore.data
@@ -1922,12 +1941,13 @@ class MusicService :
         queue: Queue,
         playWhenReady: Boolean = true,
         restoringQueue: Boolean = false,
+        startShuffled: Boolean = false,
     ) {
         if (!playerInitialized.value) {
             Timber.tag(TAG).w("playQueue called before player initialization, queuing request")
             scope.launch {
                 playerInitialized.first { it }
-                playQueue(queue, playWhenReady)
+                playQueue(queue, playWhenReady, restoringQueue, startShuffled)
             }
             return
         }
@@ -1936,7 +1956,9 @@ class MusicService :
         queueTitle = null
         queueRoute = null
         val persistShuffleAcrossQueues = dataStore.get(PersistentShuffleAcrossQueuesKey, false)
-        if (!persistShuffleAcrossQueues && !restoringQueue) {
+        if (startShuffled) {
+            player.shuffleModeEnabled = true
+        } else if (!persistShuffleAcrossQueues && !restoringQueue) {
             player.shuffleModeEnabled = false
         }
         originalQueueSize = 0
@@ -3082,31 +3104,65 @@ class MusicService :
             if (player.mediaItemCount == 0) return
 
             val queue = currentQueue ?: return
-            val currentPositionMs = player.currentPosition
-            // Prefer full playlist so shuffle includes all tracks (e.g. 227), not just from current onwards.
             scope.launch(SilentHandler) {
+                val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                 val fullStatus = withContext(Dispatchers.IO) {
                     queue.getFullStatus()
                         ?.filterExplicit(dataStore.get(HideExplicitKey, false))
                         ?.filterVideoSongs(dataStore.get(HideVideoSongsKey, false))
                 }
                 if (fullStatus != null && fullStatus.items.isNotEmpty()) {
-                    val currentId = player.currentMetadata?.id
+                    val currentId = player.currentMetadata?.id ?: player.currentMediaItem?.mediaId
                     val startIndex = if (currentId != null) {
                         fullStatus.items.indexOfFirst { it.mediaId == currentId }.takeIf { it >= 0 }
                             ?: fullStatus.mediaItemIndex
                     } else {
                         fullStatus.mediaItemIndex
                     }.coerceIn(0, fullStatus.items.size - 1)
-                    player.setMediaItems(fullStatus.items, startIndex, currentPositionMs.coerceAtLeast(0L))
-                    player.prepare()
-                    if (player.playbackState != Player.STATE_IDLE) {
-                        player.playWhenReady = true
+
+                    val liveIndex = player.currentMediaItemIndex
+                    val liveId = player.currentMediaItem?.mediaId
+                    val loadedIds = (0 until player.mediaItemCount).map { player.getMediaItemAt(it).mediaId }
+                    val fullIds = fullStatus.items.map { it.mediaId }
+
+                    if (loadedIds == fullIds) {
+                        // Queue already contains every track; apply shuffle order without re-preparing or seeking.
+                        originalQueueSize = fullStatus.items.size
+                        applyShuffleOrder(liveIndex.coerceIn(0, fullStatus.items.size - 1), fullStatus.items.size, shufflePlaylistFirst)
+                        return@launch
+                    } else if (
+                        player.playbackState != Player.STATE_IDLE &&
+                        liveIndex in 0 until player.mediaItemCount &&
+                        liveId != null &&
+                        liveId == fullStatus.items[startIndex].mediaId
+                    ) {
+                        // Splice surrounding items around the actively playing item so audio never stutters or seeks back.
+                        if (liveIndex + 1 < player.mediaItemCount) {
+                            player.removeMediaItems(liveIndex + 1, player.mediaItemCount)
+                        }
+                        if (liveIndex > 0) {
+                            player.removeMediaItems(0, liveIndex)
+                        }
+                        if (startIndex > 0) {
+                            player.addMediaItems(0, fullStatus.items.subList(0, startIndex))
+                        }
+                        if (startIndex + 1 < fullStatus.items.size) {
+                            player.addMediaItems(fullStatus.items.subList(startIndex + 1, fullStatus.items.size))
+                        }
+                        originalQueueSize = fullStatus.items.size
+                        applyShuffleOrder(startIndex, fullStatus.items.size, shufflePlaylistFirst)
+                        return@launch
+                    } else {
+                        val latestPositionMs = player.currentPosition.coerceAtLeast(0L)
+                        player.setMediaItems(fullStatus.items, startIndex, latestPositionMs)
+                        player.prepare()
+                        if (player.playbackState != Player.STATE_IDLE) {
+                            player.playWhenReady = true
+                        }
+                        originalQueueSize = fullStatus.items.size
+                        applyShuffleOrder(startIndex, fullStatus.items.size, shufflePlaylistFirst)
+                        return@launch
                     }
-                    originalQueueSize = fullStatus.items.size
-                    val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
-                    applyShuffleOrder(startIndex, fullStatus.items.size, shufflePlaylistFirst)
-                    return@launch
                 }
                 if (queue.hasNextPage()) {
                     withContext(Dispatchers.IO) { queue.shuffleRemainingTracks() }
@@ -3120,10 +3176,8 @@ class MusicService :
                         player.addMediaItems(moreItems)
                     }
                     originalQueueSize = player.mediaItemCount
-                    val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                     applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
                 } else {
-                    val shufflePlaylistFirst = dataStore.get(ShufflePlaylistFirstKey, false)
                     applyShuffleOrder(player.currentMediaItemIndex, player.mediaItemCount, shufflePlaylistFirst)
                 }
             }

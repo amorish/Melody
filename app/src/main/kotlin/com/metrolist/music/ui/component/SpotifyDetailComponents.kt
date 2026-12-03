@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -31,6 +32,7 @@ import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -39,6 +41,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberBottomSheetState as rememberMaterialBottomSheetState
+import androidx.media3.exoplayer.offline.Download
+import androidx.media3.exoplayer.offline.DownloadService
+import com.metrolist.music.playback.ExoDownloadService
+import com.metrolist.spotify.models.SpotifyTrack
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -188,11 +194,166 @@ fun SpotifyPlayCircleButton(
     }
 }
 
+fun computeSpotifyTracksDownloadState(
+    tracks: List<SpotifyTrack>,
+    resolvingIds: Set<String>,
+    spotifyToYtMap: Map<String, String>,
+    downloads: Map<String, Download>,
+): Int {
+    if (tracks.isEmpty()) return Download.STATE_STOPPED
+    if (resolvingIds.isNotEmpty()) return Download.STATE_DOWNLOADING
+    val states = tracks.map { track -> spotifyToYtMap[track.id]?.let { downloads[it]?.state } }
+    if (states.any {
+            it == Download.STATE_DOWNLOADING ||
+                it == Download.STATE_QUEUED ||
+                it == Download.STATE_RESTARTING
+        }
+    ) {
+        return Download.STATE_DOWNLOADING
+    }
+    if (states.all { it == Download.STATE_COMPLETED }) {
+        return Download.STATE_COMPLETED
+    }
+    return Download.STATE_STOPPED
+}
+
+fun cancelSpotifyPendingDownloads(
+    context: Context,
+    tracks: List<SpotifyTrack>,
+    spotifyToYtMap: Map<String, String>,
+    downloads: Map<String, Download>,
+) {
+    tracks.forEach { track ->
+        val ytId = spotifyToYtMap[track.id] ?: return@forEach
+        val st = downloads[ytId]?.state
+        if (st == Download.STATE_QUEUED || st == Download.STATE_DOWNLOADING || st == Download.STATE_RESTARTING) {
+            DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, ytId, false)
+        }
+    }
+}
+
+fun removeCompletedSpotifyDownloads(
+    context: Context,
+    tracks: List<SpotifyTrack>,
+    spotifyToYtMap: Map<String, String>,
+) {
+    tracks.forEach { track ->
+        val ytId = spotifyToYtMap[track.id] ?: return@forEach
+        DownloadService.sendRemoveDownload(context, ExoDownloadService::class.java, ytId, false)
+    }
+}
+
+@Composable
+fun SpotifyLibrarySaveButton(
+    isSaved: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .then(
+                if (isSaved) {
+                    Modifier.background(SpotifyColors.Green)
+                } else {
+                    Modifier.border(1.5.dp, SpotifyColors.TextSecondary, CircleShape)
+                }
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+    ) {
+        Icon(
+            painter = painterResource(if (isSaved) R.drawable.check else R.drawable.add),
+            contentDescription = stringResource(
+                if (isSaved) R.string.liked else R.string.add_to_library,
+            ),
+            tint = if (isSaved) Color.Black else SpotifyColors.TextSecondary,
+            modifier = Modifier.size(18.dp),
+        )
+    }
+}
+
+@Composable
+fun SpotifyCircularDownloadButton(
+    downloadState: Int,
+    onDownloadClick: () -> Unit,
+    onStopClick: () -> Unit,
+    onRemoveClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+) {
+    val isDownloading =
+        downloadState == Download.STATE_DOWNLOADING ||
+            downloadState == Download.STATE_QUEUED ||
+            downloadState == Download.STATE_RESTARTING
+    val isCompleted = downloadState == Download.STATE_COMPLETED
+
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(30.dp)
+            .clip(CircleShape)
+            .then(
+                when {
+                    isCompleted -> Modifier.background(SpotifyColors.Green)
+                    isDownloading -> Modifier
+                    else -> Modifier.border(1.5.dp, SpotifyColors.TextSecondary, CircleShape)
+                }
+            )
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                onClick = {
+                    when {
+                        isDownloading -> onStopClick()
+                        isCompleted -> onRemoveClick()
+                        else -> onDownloadClick()
+                    }
+                },
+            ),
+    ) {
+        when {
+            isDownloading -> {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(28.dp),
+                    strokeWidth = 2.dp,
+                    color = SpotifyColors.Green,
+                )
+                Box(
+                    modifier = Modifier
+                        .size(9.dp)
+                        .clip(RoundedCornerShape(2.dp))
+                        .background(SpotifyColors.Green),
+                )
+            }
+            isCompleted -> {
+                Icon(
+                    painter = painterResource(R.drawable.arrow_downward),
+                    contentDescription = stringResource(R.string.remove_download),
+                    tint = Color.Black,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+            else -> {
+                Icon(
+                    painter = painterResource(R.drawable.arrow_downward),
+                    contentDescription = stringResource(R.string.download),
+                    tint = SpotifyColors.TextSecondary,
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
+    }
+}
+
 @Composable
 fun SpotifyDetailActionRow(
     onPlayClick: () -> Unit,
     modifier: Modifier = Modifier,
     onShuffleClick: (() -> Unit)? = null,
+    shuffleActive: Boolean = false,
     playEnabled: Boolean = true,
     fillMaxWidth: Boolean = true,
     contentPadding: PaddingValues = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
@@ -206,7 +367,7 @@ fun SpotifyDetailActionRow(
     ) {
         if (fillMaxWidth) {
             Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 content = leadingActions,
             )
@@ -219,17 +380,29 @@ fun SpotifyDetailActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (onShuffleClick != null) {
-                androidx.compose.material3.IconButton(
-                    onClick = onShuffleClick,
-                    enabled = playEnabled,
-                    modifier = Modifier.size(44.dp),
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Icon(
-                        painter = painterResource(R.drawable.shuffle),
-                        contentDescription = stringResource(R.string.shuffle),
-                        tint = SpotifyColors.TextSecondary,
-                        modifier = Modifier.size(24.dp),
-                    )
+                    androidx.compose.material3.IconButton(
+                        onClick = onShuffleClick,
+                        enabled = playEnabled,
+                        modifier = Modifier.size(40.dp),
+                    ) {
+                        Icon(
+                            painter = painterResource(R.drawable.shuffle),
+                            contentDescription = stringResource(R.string.shuffle),
+                            tint = if (shuffleActive) SpotifyColors.Green else SpotifyColors.TextSecondary,
+                            modifier = Modifier.size(24.dp),
+                        )
+                    }
+                    if (shuffleActive) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.dp)
+                                .clip(CircleShape)
+                                .background(SpotifyColors.Green),
+                        )
+                    }
                 }
             }
 

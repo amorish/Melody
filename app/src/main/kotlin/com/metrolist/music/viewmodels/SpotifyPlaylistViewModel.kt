@@ -61,12 +61,32 @@ constructor(
     private val _mutationError = MutableStateFlow<String?>(null)
     val mutationError = _mutationError.asStateFlow()
 
+    private val _isInLibrary = MutableStateFlow(false)
+    val isInLibrary = _isInLibrary.asStateFlow()
+
     fun clearMutationError() {
         _mutationError.value = null
     }
 
     init {
         loadPlaylist()
+    }
+
+    fun toggleLibraryMembership() {
+        val current = _isInLibrary.value
+        val uri = "spotify:playlist:$playlistId"
+        _isInLibrary.value = !current
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = if (current) {
+                Spotify.removeFromLibrary(listOf(uri))
+            } else {
+                Spotify.addToLibrary(listOf(uri))
+            }
+            res.onFailure { e ->
+                _isInLibrary.value = current
+                _mutationError.value = e.message ?: "Failed to update library"
+            }
+        }
     }
 
     fun refresh() {
@@ -92,6 +112,21 @@ constructor(
         }.onFailure { e ->
             Timber.e(e, "Failed to load Spotify playlist metadata")
             _error.value = e.message ?: "Failed to load playlist info"
+        }
+
+        viewModelScope.launch(Dispatchers.IO) {
+            var offset = 0
+            var found = false
+            while (offset < 250) {
+                val page = Spotify.myPlaylists(limit = 50, offset = offset).getOrNull() ?: break
+                if (page.items.any { it.id == playlistId }) {
+                    found = true
+                    break
+                }
+                if (page.items.size < 50 || offset + page.items.size >= page.total) break
+                offset += 50
+            }
+            _isInLibrary.value = found
         }
 
         Spotify.playlistTracks(playlistId, limit = PAGE_SIZE, offset = 0).onSuccess { paging ->

@@ -11,9 +11,12 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
+import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.WindowManager
@@ -99,6 +102,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -1366,18 +1370,28 @@ fun BottomSheetPlayer(
             val audioManager = remember(context) {
                 context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
             }
-            val hasExternalOutput = remember(showDeviceSheet, mediaMetadata?.id) {
-                audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.any { device ->
-                    device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                        device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                        device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                        device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                        device.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                        device.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
-                        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                            (device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                                device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
-                } == true
+            var audioRouteRefreshTick by remember { mutableIntStateOf(0) }
+            DisposableEffect(audioManager) {
+                if (audioManager == null) {
+                    onDispose { }
+                } else {
+                    val callback = object : AudioDeviceCallback() {
+                        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>?) {
+                            audioRouteRefreshTick++
+                        }
+
+                        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>?) {
+                            audioRouteRefreshTick++
+                        }
+                    }
+                    audioManager.registerAudioDeviceCallback(callback, Handler(Looper.getMainLooper()))
+                    onDispose {
+                        audioManager.unregisterAudioDeviceCallback(callback)
+                    }
+                }
+            }
+            val externalOutput = remember(audioManager, audioRouteRefreshTick, showDeviceSheet, mediaMetadata?.id) {
+                audioManager.findActiveExternalAudioOutput()
             }
 
             Row(
@@ -1387,31 +1401,80 @@ fun BottomSheetPlayer(
                     .fillMaxWidth()
                     .padding(horizontal = SpotifyPlayerHorizontalPadding),
             ) {
-                // Far left (aligned under Shuffle): Connect / Device icon (works on both GMS and FOSS)
-                if (BuildConfig.CAST_AVAILABLE && enableGoogleCast) {
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier.size(36.dp),
-                    ) {
-                        CastButton(
-                            tintColor = if (isCasting) SpotifyColors.Green else TextBackgroundColor.copy(alpha = 0.85f),
-                            modifier = Modifier.size(28.dp),
-                        )
-                    }
-                } else {
-                    Box(
-                        contentAlignment = Alignment.CenterStart,
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(CircleShape)
-                            .clickable { showDeviceSheet = true },
-                    ) {
-                        Icon(
-                            painter = painterResource(R.drawable.cast),
-                            contentDescription = stringResource(R.string.google_cast),
-                            tint = if (hasExternalOutput) SpotifyColors.Green else TextBackgroundColor.copy(alpha = 0.85f),
-                            modifier = Modifier.size(21.dp),
-                        )
+                // Far left (aligned under Shuffle): connected BT/wired output label or Connect icon
+                Box(
+                    contentAlignment = Alignment.CenterStart,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 12.dp),
+                ) {
+                    when {
+                        BuildConfig.CAST_AVAILABLE && enableGoogleCast && isCasting -> {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                CastButton(
+                                    tintColor = SpotifyColors.Green,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        }
+                        externalOutput != null -> {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(7.dp),
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(18.dp))
+                                    .clickable { showDeviceSheet = true }
+                                    .padding(vertical = 6.dp, horizontal = 2.dp),
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.headphones),
+                                    contentDescription = stringResource(R.string.connect),
+                                    tint = SpotifyColors.Green,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Text(
+                                    text = externalOutput.name,
+                                    style = MaterialTheme.typography.labelLarge.copy(
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = SpotifyColors.Green,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.basicMarquee(),
+                                )
+                            }
+                        }
+                        BuildConfig.CAST_AVAILABLE && enableGoogleCast -> {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier.size(36.dp),
+                            ) {
+                                CastButton(
+                                    tintColor = TextBackgroundColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(28.dp),
+                                )
+                            }
+                        }
+                        else -> {
+                            Box(
+                                contentAlignment = Alignment.CenterStart,
+                                modifier = Modifier
+                                    .size(36.dp)
+                                    .clip(CircleShape)
+                                    .clickable { showDeviceSheet = true },
+                            ) {
+                                Icon(
+                                    painter = painterResource(R.drawable.cast),
+                                    contentDescription = stringResource(R.string.google_cast),
+                                    tint = TextBackgroundColor.copy(alpha = 0.85f),
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
                     }
                 }
 
@@ -1738,11 +1801,11 @@ fun BottomSheetPlayer(
                 }
             }
 
-            Spacer(Modifier.height(10.dp))
+            Spacer(Modifier.height(12.dp))
 
             progressSliderContent()
 
-            Spacer(Modifier.height(14.dp))
+            Spacer(Modifier.height(16.dp))
 
             AnimatedVisibility(
                 visible = !isFullScreen,
@@ -2184,7 +2247,7 @@ fun BottomSheetPlayer(
                             .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                             .padding(bottom = bottomPadding),
                 ) {
-                    val peekReserve = if (useNewPlayerDesign) 84.dp + bottomNavPadding else 16.dp
+                    val peekReserve = if (useNewPlayerDesign) 56.dp + bottomNavPadding else 16.dp
                     val heroViewportHeight = (maxHeight - peekReserve).coerceAtLeast(460.dp)
                     val currentSliderPosition by rememberUpdatedState(sliderPosition)
                     val sliderPositionProvider = remember { { currentSliderPosition } }
@@ -2457,11 +2520,11 @@ fun BottomSheetPlayer(
                                 }
 
                                 if (useNewPlayerDesign) {
-                                    Spacer(Modifier.height(14.dp))
+                                    Spacer(Modifier.height(18.dp))
                                     utilityRowContent()
                                 }
 
-                                Spacer(Modifier.height(12.dp))
+                                Spacer(Modifier.height(14.dp))
                             }
 
                             LyricsPreviewCard(
@@ -2862,6 +2925,57 @@ private fun PlayerMoreMenuButton(
     }
 }
 
+private data class ExternalAudioOutput(
+    val device: AudioDeviceInfo,
+    val name: String,
+    val isBluetooth: Boolean,
+)
+
+private fun AudioDeviceInfo.isExternalPlaybackRoute(): Boolean =
+    type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
+        type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
+        type == AudioDeviceInfo.TYPE_USB_HEADSET ||
+        type == AudioDeviceInfo.TYPE_USB_DEVICE ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+
+private fun AudioDeviceInfo.isBluetoothPlaybackRoute(): Boolean =
+    type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
+        type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+        (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            (type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
+                type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
+
+private fun AudioManager?.listSupportedAudioOutputs(): List<AudioDeviceInfo> =
+    this?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        ?.filter { it.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER || it.isExternalPlaybackRoute() }
+        .orEmpty()
+        .distinctBy { it.type to (it.productName?.toString() ?: "") }
+
+private fun AudioManager?.findActiveExternalAudioOutput(): ExternalAudioOutput? {
+    val externalDevices = listSupportedAudioOutputs().filter { it.isExternalPlaybackRoute() }
+    val preferred = externalDevices.minByOrNull { device ->
+        when {
+            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP -> 0
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                (device.type == AudioDeviceInfo.TYPE_BLE_HEADSET || device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER) -> 1
+            device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET || device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES -> 2
+            device.type == AudioDeviceInfo.TYPE_USB_HEADSET || device.type == AudioDeviceInfo.TYPE_USB_DEVICE -> 3
+            else -> 4
+        }
+    } ?: return null
+    val rawName = preferred.productName?.toString()?.trim().orEmpty()
+    val fallback = if (preferred.isBluetoothPlaybackRoute()) "Bluetooth" else "Headphones"
+    return ExternalAudioOutput(
+        device = preferred,
+        name = rawName.ifBlank { fallback },
+        isBluetooth = preferred.isBluetoothPlaybackRoute(),
+    )
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun AudioOutputDeviceSheet(
@@ -2874,23 +2988,10 @@ private fun AudioOutputDeviceSheet(
     val audioManager = remember(context) {
         context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
     }
-    val outputDevices = remember {
-        audioManager?.getDevices(AudioManager.GET_DEVICES_OUTPUTS)?.filter { device ->
-            device.type == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER ||
-                device.type == AudioDeviceInfo.TYPE_WIRED_HEADSET ||
-                device.type == AudioDeviceInfo.TYPE_WIRED_HEADPHONES ||
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
-                device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                device.type == AudioDeviceInfo.TYPE_USB_HEADSET ||
-                device.type == AudioDeviceInfo.TYPE_USB_DEVICE ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    (device.type == AudioDeviceInfo.TYPE_BLE_HEADSET ||
-                        device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER))
-        }.orEmpty().distinctBy { it.type to (it.productName?.toString() ?: "") }
-    }
-    val activeExternalDevice = outputDevices.firstOrNull { it.type != AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
-    val activeDeviceName = activeExternalDevice?.productName?.toString()?.takeIf { it.isNotBlank() }
-        ?: Build.MODEL
+    val outputDevices = remember(audioManager) { audioManager.listSupportedAudioOutputs() }
+    val activeExternal = remember(audioManager) { audioManager.findActiveExternalAudioOutput() }
+    val activeExternalDevice = activeExternal?.device
+    val activeDeviceName = activeExternal?.name ?: Build.MODEL
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,

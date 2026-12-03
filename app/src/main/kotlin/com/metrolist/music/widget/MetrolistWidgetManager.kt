@@ -322,9 +322,7 @@ class MetrolistWidgetManager @Inject constructor(
             views.setOnClickPendingIntent(R.id.widget_album_art, openAppIntent)
             views.setOnClickPendingIntent(R.id.widget_text_container, openAppIntent)
             views.setOnClickPendingIntent(R.id.widget_brand_logo, openAppIntent)
-            views.setOnClickPendingIntent(R.id.widget_prev_button, previousIntent)
             views.setOnClickPendingIntent(R.id.widget_play_pause_container, playPauseIntent)
-            views.setOnClickPendingIntent(R.id.widget_next_button, nextIntent)
         } else {
             val featuredArt = featured?.bitmap ?: defaultRoundedArt
             val title = featured?.candidate?.title ?: context.getString(R.string.no_song_playing)
@@ -361,18 +359,20 @@ class MetrolistWidgetManager @Inject constructor(
         views.setImageViewBitmap(R.id.widget_album_art, roundedAlbumArt)
         views.setTextViewText(R.id.widget_song_title, snapshot.title)
         views.setTextViewText(R.id.widget_artist_name, snapshot.artist)
-        views.setImageViewResource(
-            R.id.widget_play_pause,
-            if (snapshot.isPlaying) R.drawable.widget_ic_pause_dark else R.drawable.widget_ic_play_dark,
-        )
 
         views.setOnClickPendingIntent(R.id.widget_top_section, openAppIntent)
         views.setOnClickPendingIntent(R.id.widget_album_art, openAppIntent)
         views.setOnClickPendingIntent(R.id.widget_text_container, openAppIntent)
         views.setOnClickPendingIntent(R.id.widget_brand_logo, openAppIntent)
-        views.setOnClickPendingIntent(R.id.widget_prev_button, previousIntent)
-        views.setOnClickPendingIntent(R.id.widget_play_pause_container, playPauseIntent)
-        views.setOnClickPendingIntent(R.id.widget_next_button, nextIntent)
+        if (layoutRes == R.layout.widget_spotify_expanded) {
+            views.setImageViewResource(
+                R.id.widget_play_pause,
+                if (snapshot.isPlaying) R.drawable.widget_ic_pause_dark else R.drawable.widget_ic_play_dark,
+            )
+            views.setOnClickPendingIntent(R.id.widget_prev_button, previousIntent)
+            views.setOnClickPendingIntent(R.id.widget_play_pause_container, playPauseIntent)
+            views.setOnClickPendingIntent(R.id.widget_next_button, nextIntent)
+        }
 
         bindShortcutShelf(views, shortcuts, maxShortcuts, includeLabels)
         return views
@@ -1174,12 +1174,12 @@ class MetrolistWidgetManager @Inject constructor(
         const val DEFAULT_ACTIVE_BG_COLOR = 0xFF475861.toInt()
         const val IDLE_BG_COLOR = 0xFF5A5759.toInt()
 
-        const val COMPACT_MAX_HEIGHT_DP = 108
-        const val EXPANDED_MIN_HEIGHT_DP = 196
+        const val COMPACT_MAX_HEIGHT_DP = 96
+        const val EXPANDED_MIN_HEIGHT_DP = 240
 
         val SIZE_COMPACT = SizeF(170f, 48f)
-        val SIZE_MEDIUM = SizeF(170f, 110f)
-        val SIZE_EXPANDED = SizeF(170f, 196f)
+        val SIZE_MEDIUM = SizeF(170f, 120f)
+        val SIZE_EXPANDED = SizeF(170f, 240f)
 
         const val SHORTCUT_CACHE_TTL_MS = 5 * 60_000L
 

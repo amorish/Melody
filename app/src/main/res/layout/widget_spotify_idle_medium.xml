@@ -32,8 +32,8 @@
 
             <ImageView
                 android:id="@+id/widget_featured_art"
-                android:layout_width="64dp"
-                android:layout_height="64dp"
+                android:layout_width="68dp"
+                android:layout_height="68dp"
                 android:contentDescription="@string/album_art"
                 android:scaleType="fitCenter"
                 android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -41,8 +41,8 @@
             <LinearLayout
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="8dp"
+                android:layout_marginStart="14dp"
+                android:layout_marginEnd="10dp"
                 android:layout_weight="1"
                 android:orientation="vertical">
 
@@ -55,7 +55,7 @@
                     android:maxLines="1"
                     android:text="@string/widget_idle_title"
                     android:textColor="@color/widget_spotify_text_primary"
-                    android:textSize="15sp"
+                    android:textSize="16sp"
                     android:textStyle="bold" />
 
                 <TextView
@@ -68,12 +68,12 @@
                     android:maxLines="2"
                     android:text="@string/widget_idle_subtitle"
                     android:textColor="@color/widget_spotify_text_secondary"
-                    android:textSize="12sp" />
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <FrameLayout
                 android:layout_width="wrap_content"
-                android:layout_height="64dp">
+                android:layout_height="68dp">
 
                 <ImageView
                     android:id="@+id/widget_brand_logo"
@@ -82,7 +82,7 @@
                     android:layout_gravity="top|end"
                     android:contentDescription="@string/widget_melody_logo"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/small_icon"
+                    android:src="@drawable/melody_logo_mark"
                     android:tint="@color/widget_spotify_text_primary" />
             </FrameLayout>
         </LinearLayout>
@@ -116,8 +116,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_1_art"
-                        android:layout_width="54dp"
-                        android:layout_height="54dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
@@ -132,8 +132,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_2_art"
-                        android:layout_width="54dp"
-                        android:layout_height="54dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
@@ -148,8 +148,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_3_art"
-                        android:layout_width="54dp"
-                        android:layout_height="54dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
@@ -164,8 +164,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_4_art"
-                        android:layout_width="54dp"
-                        android:layout_height="54dp"
+                        android:layout_width="60dp"
+                        android:layout_height="60dp"
                         android:layout_gravity="center"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"

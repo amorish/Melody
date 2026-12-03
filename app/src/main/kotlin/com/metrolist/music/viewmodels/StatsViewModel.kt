@@ -18,11 +18,20 @@ import com.metrolist.lastfm.LastFmChartArtist
 import com.metrolist.lastfm.LastFmChartTrack
 import com.metrolist.lastfm.LastFmPeriod
 import com.metrolist.lastfm.LastFmUserSummary
+import com.metrolist.listenbrainz.ListenBrainz
+import com.metrolist.listenbrainz.ListenBrainzChartArtist
+import com.metrolist.listenbrainz.ListenBrainzChartRelease
+import com.metrolist.listenbrainz.ListenBrainzChartTrack
+import com.metrolist.listenbrainz.ListenBrainzRange
+import com.metrolist.listenbrainz.ListenBrainzRecentListen
 import com.metrolist.music.BuildConfig
 import com.metrolist.music.constants.HideVideoSongsKey
 import com.metrolist.music.constants.LastFMApiKeyKey
 import com.metrolist.music.constants.LastFMSecretKey
 import com.metrolist.music.constants.LastFMUsernameKey
+import com.metrolist.music.constants.ListenBrainzBaseUrlKey
+import com.metrolist.music.constants.ListenBrainzTokenKey
+import com.metrolist.music.constants.ListenBrainzUsernameKey
 import com.metrolist.music.constants.LastMonthlyMostPlaylistSyncKey
 import com.metrolist.music.constants.LastWeeklyMostPlaylistSyncKey
 import com.metrolist.music.constants.ShowMostStatsPlaylistsKey
@@ -41,12 +50,14 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
@@ -63,7 +74,23 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlin.collections.emptyList
 
-enum class StatsTab { LOCAL, LASTFM }
+enum class StatsTab { LOCAL, LISTENBRAINZ, LASTFM }
+
+data class ListenBrainzReportState(
+    val username: String = "",
+    val isConnected: Boolean = false,
+    val isLoading: Boolean = false,
+    val isOffline: Boolean = false,
+    val hasError: Boolean = false,
+    val listenCount: Long? = null,
+    val artistCount: Long? = null,
+    val trackCount: Long? = null,
+    val releaseCount: Long? = null,
+    val topArtists: List<ListenBrainzChartArtist> = emptyList(),
+    val topTracks: List<ListenBrainzChartTrack> = emptyList(),
+    val topAlbums: List<ListenBrainzChartRelease> = emptyList(),
+    val recentListens: List<ListenBrainzRecentListen> = emptyList(),
+)
 
 data class LastFmReportState(
     val username: String = "",
@@ -71,6 +98,7 @@ data class LastFmReportState(
     val isLoading: Boolean = false,
     val isOffline: Boolean = false,
     val hasError: Boolean = false,
+    val missingCredentials: Boolean = false,
     val userSummary: LastFmUserSummary? = null,
     val topArtists: List<LastFmChartArtist> = emptyList(),
     val topTracks: List<LastFmChartTrack> = emptyList(),
@@ -86,9 +114,15 @@ constructor(
     val database: MusicDatabase,
 ) : ViewModel() {
     private val periodicMostPlaylistSyncMutex = Mutex()
+    private var listenbrainzLoadJob: Job? = null
+    private var lastfmLoadJob: Job? = null
+    private var hasLoadedListenBrainz = false
+    private var hasLoadedLastFm = false
     val selectedOption = MutableStateFlow(OptionStats.CONTINUOUS)
     val indexChips = MutableStateFlow(0)
     val activeTab = MutableStateFlow(StatsTab.LOCAL)
+    val listenbrainzRange = MutableStateFlow(ListenBrainzRange.MONTH)
+    val listenbrainzReport = MutableStateFlow(ListenBrainzReportState())
     val lastfmPeriod = MutableStateFlow(LastFmPeriod.MONTH_1)
     val lastfmReport = MutableStateFlow(LastFmReportState())
     private val showMostStatsPlaylists =
@@ -467,28 +501,169 @@ constructor(
                     }
             }
         }
+        viewModelScope.launch {
+            context.dataStore.data
+                .map { it[ListenBrainzUsernameKey].orEmpty().trim() to it[ListenBrainzBaseUrlKey].orEmpty().trim() }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    hasLoadedListenBrainz = false
+                    if (activeTab.value == StatsTab.LISTENBRAINZ) {
+                        loadListenBrainzReports()
+                    }
+                }
+        }
+        viewModelScope.launch {
+            context.dataStore.data
+                .map { it[LastFMUsernameKey].orEmpty().trim() }
+                .distinctUntilChanged()
+                .drop(1)
+                .collect {
+                    hasLoadedLastFm = false
+                    if (activeTab.value == StatsTab.LASTFM) {
+                        loadLastFmReports()
+                    }
+                }
+        }
     }
 
     fun selectTab(tab: StatsTab) {
         activeTab.value = tab
-        if (tab == StatsTab.LASTFM &&
-            !lastfmReport.value.isLoading &&
-            lastfmReport.value.topArtists.isEmpty() &&
-            lastfmReport.value.topTracks.isEmpty()
-        ) {
-            loadLastFmReports()
+        when (tab) {
+            StatsTab.LISTENBRAINZ -> {
+                if (!hasLoadedListenBrainz && !listenbrainzReport.value.isLoading) {
+                    loadListenBrainzReports()
+                }
+            }
+            StatsTab.LASTFM -> {
+                if (!hasLoadedLastFm && !lastfmReport.value.isLoading) {
+                    loadLastFmReports()
+                }
+            }
+            StatsTab.LOCAL -> Unit
+        }
+    }
+
+    fun loadListenBrainzReports(range: ListenBrainzRange = listenbrainzRange.value) {
+        listenbrainzRange.value = range
+        listenbrainzLoadJob?.cancel()
+        listenbrainzLoadJob = viewModelScope.launch(Dispatchers.IO) {
+            val prefs = context.dataStore.data.first()
+            val username = prefs[ListenBrainzUsernameKey].orEmpty().trim()
+            val token = prefs[ListenBrainzTokenKey].orEmpty().trim()
+            val baseUrl = ListenBrainz.normalizeBaseUrl(prefs[ListenBrainzBaseUrlKey])
+            ListenBrainz.userToken = token.takeIf { it.isNotEmpty() }
+            ListenBrainz.baseUrl = baseUrl
+            val isConnected = username.isNotBlank() && token.isNotBlank()
+
+            listenbrainzReport.value = listenbrainzReport.value.copy(
+                username = username,
+                isConnected = isConnected,
+                isLoading = true,
+                isOffline = false,
+                hasError = false,
+            )
+
+            if (isDeviceOffline(context)) {
+                listenbrainzReport.value = listenbrainzReport.value.copy(
+                    isLoading = false,
+                    isOffline = true,
+                    hasError = true,
+                )
+                return@launch
+            }
+
+            if (isConnected) {
+                coroutineScope {
+                    val countDeferred = async { ListenBrainz.getUserListenCount(username, baseUrl) }
+                    val artistsDeferred = async { ListenBrainz.getUserTopArtists(username, range, 15, baseUrl) }
+                    val tracksDeferred = async { ListenBrainz.getUserTopTracks(username, range, 15, baseUrl) }
+                    val releasesDeferred = async { ListenBrainz.getUserTopReleases(username, range, 15, baseUrl) }
+                    val recentDeferred = async { ListenBrainz.getUserRecentListens(username, 12, baseUrl) }
+
+                    val countRes = countDeferred.await()
+                    val artistsRes = artistsDeferred.await()
+                    val tracksRes = tracksDeferred.await()
+                    val releasesRes = releasesDeferred.await()
+                    val recentRes = recentDeferred.await()
+
+                    val artistsPage = artistsRes.getOrNull()
+                    val tracksPage = tracksRes.getOrNull()
+                    val releasesPage = releasesRes.getOrNull()
+                    val recent = recentRes.getOrDefault(emptyList())
+                    val firstFailure = countRes.exceptionOrNull()
+                        ?: artistsRes.exceptionOrNull()
+                        ?: tracksRes.exceptionOrNull()
+                        ?: releasesRes.exceptionOrNull()
+                        ?: recentRes.exceptionOrNull()
+
+                    val allFailed = countRes.isFailure &&
+                        artistsRes.isFailure &&
+                        tracksRes.isFailure &&
+                        releasesRes.isFailure &&
+                        recentRes.isFailure
+
+                    hasLoadedListenBrainz = !allFailed
+                    listenbrainzReport.value = ListenBrainzReportState(
+                        username = username,
+                        isConnected = true,
+                        isLoading = false,
+                        isOffline = allFailed && (isDeviceOffline(context) || isOfflineThrowable(firstFailure)),
+                        hasError = allFailed,
+                        listenCount = countRes.getOrNull(),
+                        artistCount = artistsPage?.totalCount,
+                        trackCount = tracksPage?.totalCount,
+                        releaseCount = releasesPage?.totalCount,
+                        topArtists = artistsPage?.items.orEmpty(),
+                        topTracks = tracksPage?.items.orEmpty(),
+                        topAlbums = releasesPage?.items.orEmpty(),
+                        recentListens = recent,
+                    )
+                }
+            } else {
+                coroutineScope {
+                    val artistsDeferred = async { ListenBrainz.getGlobalTopArtists(range, 15, baseUrl) }
+                    val tracksDeferred = async { ListenBrainz.getGlobalTopTracks(range, 15, baseUrl) }
+                    val releasesDeferred = async { ListenBrainz.getGlobalTopReleases(range, 15, baseUrl) }
+
+                    val artistsRes = artistsDeferred.await()
+                    val tracksRes = tracksDeferred.await()
+                    val releasesRes = releasesDeferred.await()
+
+                    val artistsPage = artistsRes.getOrNull()
+                    val tracksPage = tracksRes.getOrNull()
+                    val releasesPage = releasesRes.getOrNull()
+                    val firstFailure = artistsRes.exceptionOrNull()
+                        ?: tracksRes.exceptionOrNull()
+                        ?: releasesRes.exceptionOrNull()
+
+                    val allFailed = artistsRes.isFailure && tracksRes.isFailure && releasesRes.isFailure
+                    hasLoadedListenBrainz = !allFailed
+                    listenbrainzReport.value = ListenBrainzReportState(
+                        username = "",
+                        isConnected = false,
+                        isLoading = false,
+                        isOffline = allFailed && (isDeviceOffline(context) || isOfflineThrowable(firstFailure)),
+                        hasError = allFailed,
+                        topArtists = artistsPage?.items.orEmpty(),
+                        topTracks = tracksPage?.items.orEmpty(),
+                        topAlbums = releasesPage?.items.orEmpty(),
+                    )
+                }
+            }
         }
     }
 
     fun loadLastFmReports(period: LastFmPeriod = lastfmPeriod.value) {
         lastfmPeriod.value = period
-        viewModelScope.launch(Dispatchers.IO) {
+        lastfmLoadJob?.cancel()
+        lastfmLoadJob = viewModelScope.launch(Dispatchers.IO) {
             val prefs = context.dataStore.data.first()
             val username = prefs[LastFMUsernameKey].orEmpty().trim()
             val apiKey = prefs[LastFMApiKeyKey].orEmpty().trim().ifBlank { BuildConfig.LASTFM_API_KEY }
             val secret = prefs[LastFMSecretKey].orEmpty().trim().ifBlank { BuildConfig.LASTFM_SECRET }
 
-            if (apiKey.isNotBlank() && secret.isNotBlank() && !LastFM.isInitialized()) {
+            if (apiKey.isNotBlank() && secret.isNotBlank()) {
                 LastFM.initialize(apiKey, secret)
             }
 
@@ -498,6 +673,7 @@ constructor(
                 isLoading = true,
                 isOffline = false,
                 hasError = false,
+                missingCredentials = false,
             )
 
             if (isDeviceOffline(context)) {
@@ -513,7 +689,8 @@ constructor(
                 lastfmReport.value = lastfmReport.value.copy(
                     isLoading = false,
                     isOffline = false,
-                    hasError = true,
+                    hasError = false,
+                    missingCredentials = true,
                 )
                 return@launch
             }
@@ -540,6 +717,7 @@ constructor(
                         ?: albumsRes.exceptionOrNull()
 
                     val allFailed = user == null && artists.isEmpty() && tracks.isEmpty() && albums.isEmpty() && firstFailure != null
+                    hasLoadedLastFm = !allFailed
                     lastfmReport.value = LastFmReportState(
                         username = username,
                         isConnected = true,
@@ -563,6 +741,7 @@ constructor(
                     val tracks = tracksRes.getOrDefault(emptyList())
                     val firstFailure = artistsRes.exceptionOrNull() ?: tracksRes.exceptionOrNull()
                     val allFailed = artists.isEmpty() && tracks.isEmpty() && firstFailure != null
+                    hasLoadedLastFm = !allFailed
 
                     lastfmReport.value = LastFmReportState(
                         username = "",

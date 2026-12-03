@@ -99,6 +99,7 @@ import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SongListItem
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
+import com.metrolist.music.ui.component.SpotifyCircularDownloadButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
 import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
 import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
@@ -302,7 +303,7 @@ fun TopPlaylistScreen(
                 if (songs!!.isEmpty()) {
                     item(key = "empty_placeholder") {
                         EmptyPlaceholder(
-                            icon = R.drawable.music_note,
+                            icon = R.drawable.melody_logo_mark,
                             text = stringResource(R.string.playlist_is_empty),
                             modifier = Modifier.padding(top = systemBarsTopPadding + AppBarHeight),
                         )
@@ -637,7 +638,13 @@ private fun TopPlaylistHeader(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+        val queueRoute by playerConnection.queueRoute.collectAsStateWithLifecycle()
+        val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+        val isTopShuffled = shuffleModeEnabled && (queueRoute == playlistRoute || queueTitle == name)
+
         SpotifyDetailActionRow(
+            shuffleActive = isTopShuffled,
             onPlayClick = {
                 playerConnection.playQueue(
                     ListQueue(
@@ -654,9 +661,30 @@ private fun TopPlaylistHeader(
                         items = songs.shuffled().map { it.toMediaItem() },
                         route = playlistRoute,
                     ),
+                    startShuffled = true,
                 )
             },
             leadingActions = {
+                SpotifyCircularDownloadButton(
+                    downloadState = downloadState,
+                    onDownloadClick = {
+                        songs.forEach { downloadUtil.download(it) }
+                    },
+                    onStopClick = {
+                        songs.forEach { song ->
+                            val st = downloadUtil.downloads.value[song.id]?.state
+                            if (st == Download.STATE_QUEUED || st == Download.STATE_DOWNLOADING || st == Download.STATE_RESTARTING) {
+                                DownloadService.sendRemoveDownload(
+                                    context,
+                                    ExoDownloadService::class.java,
+                                    song.id,
+                                    false,
+                                )
+                            }
+                        }
+                    },
+                    onRemoveClick = onShowRemoveDownloadDialog,
+                )
                 IconButton(
                     onClick = {
                         menuState.show {

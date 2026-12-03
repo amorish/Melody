@@ -92,13 +92,16 @@ fun BottomSheet(
                 val velocityTracker = VelocityTracker()
 
                 detectVerticalDragGestures(
+                    onDragStart = {
+                        state.markGestureStart()
+                    },
                     onVerticalDrag = { change, dragAmount ->
                         velocityTracker.addPointerInputChange(change)
                         state.dispatchRawDelta(dragAmount)
                     },
                     onDragCancel = {
                         velocityTracker.resetTracking()
-                        state.snapTo(state.collapsedBound)
+                        state.performFling(0f, onDismiss)
                     },
                     onDragEnd = {
                         val velocity = -velocityTracker.calculateVelocity().y
@@ -241,7 +244,22 @@ class BottomSheetState(
         animatable.snapTo(value)
     }
 
+    private var dragStartValue: Dp? = null
+
+    fun markGestureStart() {
+        dragStartValue = value
+    }
+
+    private fun markGestureStartIfNeeded() {
+        if (dragStartValue == null) {
+            dragStartValue = value
+        }
+    }
+
     fun performFling(velocity: Float, onDismiss: (() -> Unit)?) {
+        val startVal = dragStartValue ?: value
+        dragStartValue = null
+
         if (velocity > 250) {
             expand()
         } else if (velocity < -250) {
@@ -252,24 +270,40 @@ class BottomSheetState(
                 collapse()
             }
         } else {
+            val span = (expandedBound - collapsedBound).coerceAtLeast(1.dp)
+            val dragThreshold = minOf(64.dp, span * 0.15f)
             val l0 = dismissedBound
-            val l1 = (collapsedBound - dismissedBound) / 2
-            val l2 = (expandedBound - collapsedBound) / 2
-            val l3 = expandedBound
+            val l1 = dismissedBound + (collapsedBound - dismissedBound) * 0.5f
 
-            when (value) {
-                in l0..l1 -> {
-                    if (onDismiss != null) {
-                        dismiss()
-                        onDismiss.invoke()
+            if (value <= l1) {
+                if (onDismiss != null) {
+                    dismiss()
+                    onDismiss.invoke()
+                } else {
+                    collapse()
+                }
+                return
+            }
+
+            when {
+                startVal >= expandedBound - span * 0.15f -> {
+                    if (value <= expandedBound - dragThreshold) {
+                        collapse()
+                    } else {
+                        expand()
+                    }
+                }
+                startVal <= collapsedBound + span * 0.15f -> {
+                    if (value >= collapsedBound + dragThreshold) {
+                        expand()
                     } else {
                         collapse()
                     }
                 }
-
-                in l1..l2 -> collapse()
-                in l2..l3 -> expand()
-                else -> Unit
+                else -> {
+                    val midExpand = collapsedBound + span * 0.5f
+                    if (value < midExpand) collapse() else expand()
+                }
             }
         }
     }
@@ -279,11 +313,23 @@ class BottomSheetState(
             var isTopReached = false
 
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+
+                // Lock inner scrolling while the sheet itself is partially dragged so the
+                // player header and artwork are never scrolled out of view and clipped.
+                if (!isExpanded && available.y != 0f) {
+                    markGestureStartIfNeeded()
+                    isTopReached = true
+                    dispatchRawDelta(available.y)
+                    return Offset(0f, available.y)
+                }
+
                 if (isExpanded && available.y < 0) {
                     isTopReached = false
                 }
 
-                return if (isTopReached && available.y < 0 && source == NestedScrollSource.UserInput) {
+                return if (isTopReached && available.y < 0) {
+                    markGestureStartIfNeeded()
                     dispatchRawDelta(available.y)
                     available
                 } else {
@@ -296,11 +342,14 @@ class BottomSheetState(
                 available: Offset,
                 source: NestedScrollSource,
             ): Offset {
-                if (!isTopReached) {
-                    isTopReached = consumed.y == 0f && available.y > 0
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+
+                if (!isTopReached && consumed.y == 0f && available.y > 0) {
+                    isTopReached = true
                 }
 
-                return if (isTopReached && source == NestedScrollSource.UserInput) {
+                return if (isTopReached && available.y != 0f) {
+                    markGestureStartIfNeeded()
                     dispatchRawDelta(available.y)
                     available
                 } else {
@@ -309,8 +358,9 @@ class BottomSheetState(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
-                return if (isTopReached) {
+                return if (!isExpanded || isTopReached) {
                     val velocity = -available.y
+                    isTopReached = false
                     performFling(velocity, null)
 
                     available
@@ -321,6 +371,7 @@ class BottomSheetState(
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
                 isTopReached = false
+                dragStartValue = null
                 return Velocity.Zero
             }
         }

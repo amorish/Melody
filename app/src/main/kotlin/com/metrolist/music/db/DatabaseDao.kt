@@ -2156,6 +2156,9 @@ interface DatabaseDao {
 
     // Spotify match cache
 
+    @Query("SELECT * FROM spotify_match")
+    fun getAllSpotifyMatchesFlow(): Flow<List<SpotifyMatchEntity>>
+
     @Query("SELECT * FROM spotify_match WHERE spotifyId = :spotifyId LIMIT 1")
     fun getSpotifyMatch(spotifyId: String): SpotifyMatchEntity?
 

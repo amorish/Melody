@@ -863,7 +863,6 @@
     <string name="metrolist">MELODY</string>
     <string name="wanna_play_favorite_song">Want to play their favorite song?</string>
     <string name="yeah">Yeah!</string>
-    <string name="stands_with_palestine">This project stands with Palestine 🇵🇸</string>
 
     <!-- Podcasts -->
     <string name="filter_podcasts">Podcasts</string>
@@ -1257,7 +1256,7 @@
     <string name="lastfm_api_credentials_desc">Configure a custom Last.fm API key and secret</string>
     <string name="lastfm_api_key">API key</string>
     <string name="lastfm_api_secret">API secret</string>
-    <string name="lastfm_api_credentials_hint">No built-in Last.fm API key in this build. Create a free API account at last.fm/api/account/create and enter your key and secret.</string>
+    <string name="lastfm_api_credentials_hint">No built-in Last.fm API key in this build. Last.fm now requires Last.fm Pro to create new API keys at last.fm/api/account/create. Alternatively, use a free MediaSession scrobbler app like Pano Scrobbler.</string>
     <string name="lastfm_api_credentials_required">Please enter your Last.fm API key and secret</string>
     <string name="lastfm_username_password_required">Please enter both username and password</string>
     <string name="lastfm_custom_credentials_configured">Custom API credentials configured</string>
@@ -1280,4 +1279,29 @@
     <string name="best_of_artists">Best of artists</string>
     <string name="todays_biggest_hits">Today\'s biggest hits</string>
     <string name="throwback">Throwback</string>
+    <string name="download_only_wifi">Download over Wi-Fi only</string>
+    <string name="download_only_wifi_desc">Pause downloads when connected to mobile data</string>
+    <string name="save_in">Save in</string>
+    <string name="find_playlist">Find playlist</string>
+    <string name="new_playlist">New playlist</string>
+    <string name="done_button">Done</string>
+    <string name="added_to_playlists">Added to playlists</string>
+    <string name="spotify_wrapped_top_songs">Your Wrapped &amp; Top Songs</string>
+
+    <!-- ListenBrainz -->
+    <string name="listenbrainz_integration">ListenBrainz</string>
+    <string name="listenbrainz_reports">ListenBrainz</string>
+    <string name="listenbrainz_connect_hint">Free &amp; open-source scrobbling and reports with no paid API key needed</string>
+    <string name="listenbrainz_token">User token</string>
+    <string name="listenbrainz_token_hint">Sign in at listenbrainz.org, open User Settings, and paste your User Token below. Free forever — no API key required.</string>
+    <string name="listenbrainz_get_token">Get user token</string>
+    <string name="listenbrainz_token_required">Please enter your ListenBrainz user token</string>
+    <string name="listenbrainz_invalid_token">Invalid ListenBrainz user token</string>
+    <string name="listenbrainz_instance_url">Server URL (optional)</string>
+    <string name="listenbrainz_now_playing">Send Now Playing status</string>
+    <string name="listenbrainz_listens">Listens</string>
+    <string name="listenbrainz_recent_listens">Recent Listens</string>
+    <string name="listenbrainz_stats_pending">ListenBrainz updates personal Top Artists, Tracks &amp; Albums periodically once you have enough listening history.</string>
+    <string name="listenbrainz_global_charts">Global Charts</string>
+    <string name="use_free_listenbrainz">Use free ListenBrainz instead</string>
 </resources>

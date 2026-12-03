@@ -246,7 +246,7 @@ fun CachePlaylistScreen(
             if (cachedSongs.isEmpty()) {
                 item(key = "empty_placeholder") {
                     EmptyPlaceholder(
-                        icon = R.drawable.music_note,
+                        icon = R.drawable.melody_logo_mark,
                         text = stringResource(R.string.playlist_is_empty),
                         modifier = Modifier
                             .padding(top = systemBarsTopPadding + AppBarHeight)
@@ -576,7 +576,12 @@ private fun CachePlaylistHeader(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+        val queueRoute by playerConnection.queueRoute.collectAsStateWithLifecycle()
+        val isCacheShuffled = shuffleModeEnabled && queueRoute == "cache_playlist/cached"
+
         SpotifyDetailActionRow(
+            shuffleActive = isCacheShuffled,
             onPlayClick = {
                 playerConnection.playQueue(
                     ListQueue(
@@ -593,6 +598,7 @@ private fun CachePlaylistHeader(
                         items = songs.shuffled().map { it.toMediaItem() },
                         route = "cache_playlist/cached",
                     ),
+                    startShuffled = true,
                 )
             },
             leadingActions = {

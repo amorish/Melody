@@ -290,23 +290,23 @@ fun SpotifyCategoryCard(
                 .offset(x = 8.dp, y = 6.dp)
                 .size(62.dp)
                 .graphicsLayer { rotationZ = 24f }
-                .shadow(6.dp, RoundedCornerShape(4.dp))
                 .clip(RoundedCornerShape(4.dp))
-                .background(Color.Black.copy(alpha = 0.24f)),
+                .background(SpotifyColors.SurfaceElevated),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(
-                painter = painterResource(R.drawable.small_icon),
-                contentDescription = null,
-                tint = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.size(28.dp),
-            )
             if (!thumbnailUrl.isNullOrBlank()) {
                 AsyncImage(
                     model = thumbnailUrl,
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     modifier = Modifier.matchParentSize(),
+                )
+            } else {
+                Icon(
+                    painter = painterResource(R.drawable.melody_logo_mark),
+                    contentDescription = null,
+                    tint = Color.White.copy(alpha = 0.35f),
+                    modifier = Modifier.size(26.dp),
                 )
             }
         }

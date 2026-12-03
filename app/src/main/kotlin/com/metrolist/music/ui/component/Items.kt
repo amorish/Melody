@@ -1996,12 +1996,14 @@ object Icon {
             STATE_COMPLETED -> Icon(
                 painter = painterResource(R.drawable.offline),
                 contentDescription = null,
+                tint = SpotifyColors.Green,
                 modifier = Modifier
                     .size(18.dp)
                     .padding(end = 2.dp)
             )
-            STATE_QUEUED, STATE_DOWNLOADING -> CircularProgressIndicator(
+            STATE_QUEUED, STATE_DOWNLOADING, Download.STATE_RESTARTING -> CircularProgressIndicator(
                 strokeWidth = 2.dp,
+                color = SpotifyColors.Green,
                 modifier = Modifier
                     .size(16.dp)
                     .padding(end = 2.dp)

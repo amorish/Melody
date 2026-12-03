@@ -82,7 +82,7 @@
                     android:layout_gravity="top|end"
                     android:contentDescription="@string/widget_melody_logo"
                     android:scaleType="fitCenter"
-                    android:src="@drawable/small_icon"
+                    android:src="@drawable/melody_logo_mark"
                     android:tint="@color/widget_spotify_text_primary" />
             </FrameLayout>
         </LinearLayout>
@@ -104,7 +104,9 @@
             <LinearLayout
                 android:id="@+id/widget_shortcuts_row_1"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
+                android:layout_height="0dp"
+                android:layout_weight="1"
+                android:gravity="center_vertical"
                 android:orientation="horizontal">
 
                 <LinearLayout
@@ -119,8 +121,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_1_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -150,8 +152,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_2_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -181,8 +183,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_3_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -212,8 +214,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_4_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -251,8 +253,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_5_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -282,8 +284,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_6_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -313,8 +315,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_7_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />
@@ -344,8 +346,8 @@
 
                     <ImageView
                         android:id="@+id/widget_shortcut_8_art"
-                        android:layout_width="48dp"
-                        android:layout_height="48dp"
+                        android:layout_width="58dp"
+                        android:layout_height="58dp"
                         android:contentDescription="@null"
                         android:scaleType="fitCenter"
                         android:src="@drawable/widget_spotify_tile_placeholder" />

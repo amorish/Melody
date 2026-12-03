@@ -496,13 +496,13 @@ fun SpotifyTrackMenu(
                     NewAction(
                         icon = {
                             Icon(
-                                painter = painterResource(R.drawable.spotify),
+                                painter = painterResource(R.drawable.playlist_add),
                                 contentDescription = null,
                                 modifier = Modifier.size(28.dp),
                                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         },
-                        text = stringResource(R.string.spotify_add_to_playlist),
+                        text = stringResource(R.string.add_to_playlist),
                         onClick = { showAddToPlaylistDialog = true },
                     ),
                 ),
@@ -577,14 +577,31 @@ fun SpotifyTrackMenu(
         }
     }
 
-    AddToSpotifyPlaylistFlow(
-        showDialog = showAddToPlaylistDialog,
-        youtubeId = track.id,
-        title = track.name,
-        artist = track.artists.firstOrNull()?.name ?: "",
-        durationSec = track.durationMs / 1000,
-        spotifyUri = track.uri ?: "spotify:track:${track.id}",
-        mapper = mapper,
+    AddToPlaylistDialog(
+        isVisible = showAddToPlaylistDialog,
+        onGetSong = {
+            val metadata = mapper.mapToYouTube(track)
+            if (metadata != null) {
+                database.withTransaction {
+                    insert(metadata)
+                }
+                listOf(metadata.id)
+            } else {
+                emptyList()
+            }
+        },
+        onGetSongIds = {
+            listOfNotNull(matchedYoutubeId)
+        },
+        spotifyTracks = listOf(
+            SpotifyTrackLookup(
+                spotifyUri = track.uri ?: "spotify:track:${track.id}",
+                youtubeId = matchedYoutubeId ?: "",
+                title = track.name,
+                artist = track.artists.firstOrNull()?.name ?: "",
+                durationSec = track.durationMs / 1000,
+            ),
+        ),
         onDismiss = { showAddToPlaylistDialog = false },
     )
 }

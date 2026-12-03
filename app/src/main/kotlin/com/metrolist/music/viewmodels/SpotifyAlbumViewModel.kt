@@ -47,8 +47,28 @@ constructor(
     private val _error = MutableStateFlow<String?>(null)
     val error = _error.asStateFlow()
 
+    private val _isInLibrary = MutableStateFlow(false)
+    val isInLibrary = _isInLibrary.asStateFlow()
+
     init {
         loadAlbum()
+    }
+
+    fun toggleLibraryMembership() {
+        val current = _isInLibrary.value
+        val uri = "spotify:album:$albumId"
+        _isInLibrary.value = !current
+        viewModelScope.launch(Dispatchers.IO) {
+            val res = if (current) {
+                Spotify.removeFromLibrary(listOf(uri))
+            } else {
+                Spotify.addToLibrary(listOf(uri))
+            }
+            res.onFailure { e ->
+                Timber.e(e, "Failed to update album library state: $albumId")
+                _isInLibrary.value = current
+            }
+        }
     }
 
     private fun loadAlbum() {
@@ -64,6 +84,10 @@ constructor(
                 Timber.e(e, "Failed to load Spotify album: $albumId")
                 _error.value = e.message ?: "Failed to load album"
                 _isLoading.value = false
+            }
+
+            Spotify.isAlbumInLibrary(albumId).onSuccess { saved ->
+                _isInLibrary.value = saved
             }
         }
     }

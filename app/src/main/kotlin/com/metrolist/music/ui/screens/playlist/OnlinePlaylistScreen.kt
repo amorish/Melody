@@ -110,8 +110,10 @@ import com.metrolist.music.ui.component.ExpandableText
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
+import com.metrolist.music.ui.component.SpotifyCircularDownloadButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
 import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.SpotifyLibrarySaveButton
 import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
 import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
 import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
@@ -696,7 +698,29 @@ private fun OnlinePlaylistHeader(
 
         Spacer(modifier = Modifier.height(4.dp))
 
+        val downloadUtil = com.metrolist.music.LocalDownloadUtil.current
+        val downloads by downloadUtil.downloads.collectAsStateWithLifecycle()
+        val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+        val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+        val context = LocalContext.current
+        val onlineDownloadState = remember(songs, downloads) {
+            when {
+                songs.isEmpty() -> androidx.media3.exoplayer.offline.Download.STATE_STOPPED
+                songs.any {
+                    val st = downloads[it.id]?.state
+                    st == androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING ||
+                        st == androidx.media3.exoplayer.offline.Download.STATE_QUEUED ||
+                        st == androidx.media3.exoplayer.offline.Download.STATE_RESTARTING
+                } -> androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING
+                songs.all { downloads[it.id]?.state == androidx.media3.exoplayer.offline.Download.STATE_COMPLETED } ->
+                    androidx.media3.exoplayer.offline.Download.STATE_COMPLETED
+                else -> androidx.media3.exoplayer.offline.Download.STATE_STOPPED
+            }
+        }
+        val isOnlinePlaylistShuffled = shuffleModeEnabled && queueTitle == playlist.title
+
         SpotifyDetailActionRow(
+            shuffleActive = isOnlinePlaylistShuffled,
             onPlayClick = {
                 if (!isListenTogetherGuest && songs.isNotEmpty()) {
                     playerConnection.playQueue(
@@ -718,12 +742,14 @@ private fun OnlinePlaylistHeader(
                             initialSongs = songs.shuffled(),
                             initialContinuation = continuation,
                         ),
+                        startShuffled = true,
                     )
                 }
             },
             leadingActions = {
                 val isLiked = dbPlaylist?.playlist?.bookmarkedAt != null
-                IconButton(
+                SpotifyLibrarySaveButton(
+                    isSaved = isLiked,
                     onClick = {
                         if (dbPlaylist != null) {
                             database.transaction {
@@ -760,16 +786,42 @@ private fun OnlinePlaylistHeader(
                             }
                         }
                     },
-                ) {
-                    Icon(
-                        painter = painterResource(
-                            if (isLiked) R.drawable.favorite else R.drawable.add_circle,
-                        ),
-                        contentDescription = null,
-                        tint = if (isLiked) SpotifyColors.Green else Color.White,
-                        modifier = Modifier.size(26.dp),
-                    )
-                }
+                )
+
+                SpotifyCircularDownloadButton(
+                    downloadState = onlineDownloadState,
+                    onDownloadClick = {
+                        songs.forEach { song ->
+                            downloadUtil.download(song)
+                        }
+                    },
+                    onStopClick = {
+                        songs.forEach { song ->
+                            val st = downloads[song.id]?.state
+                            if (st == androidx.media3.exoplayer.offline.Download.STATE_QUEUED ||
+                                st == androidx.media3.exoplayer.offline.Download.STATE_DOWNLOADING ||
+                                st == androidx.media3.exoplayer.offline.Download.STATE_RESTARTING
+                            ) {
+                                androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                                    context,
+                                    com.metrolist.music.playback.ExoDownloadService::class.java,
+                                    song.id,
+                                    false,
+                                )
+                            }
+                        }
+                    },
+                    onRemoveClick = {
+                        songs.forEach { song ->
+                            androidx.media3.exoplayer.offline.DownloadService.sendRemoveDownload(
+                                context,
+                                com.metrolist.music.playback.ExoDownloadService::class.java,
+                                song.id,
+                                false,
+                            )
+                        }
+                    },
+                )
 
                 IconButton(
                     onClick = {

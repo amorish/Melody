@@ -362,6 +362,47 @@ fun SettingsScreen(
                         )
                     )
                 }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.integration),
+                        title = { Text(stringResource(R.string.integrations)) },
+                        description = { Text("Discord, ListenBrainz, Last.fm, Spotify") },
+                        onClick = { navController.navigate("settings/integrations") },
+                    )
+                )
+                if (!hideListenTogether) {
+                    add(
+                        Material3SettingsItem(
+                            icon = painterResource(R.drawable.group_outlined),
+                            title = { Text(stringResource(R.string.listen_together)) },
+                            description = { Text(stringResource(R.string.listen_together_settings_desc)) },
+                            onClick = { navController.navigate("listen_together_from_topbar") },
+                        )
+                    )
+                }
+                add(
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.group_outlined),
+                        title = { Text(stringResource(R.string.remove_listen_together)) },
+                        description = { Text(stringResource(R.string.remove_listen_together_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = hideListenTogether,
+                                onCheckedChange = onHideListenTogetherChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (hideListenTogether) R.drawable.check else R.drawable.close,
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize),
+                                    )
+                                },
+                            )
+                        },
+                        onClick = { onHideListenTogetherChange(!hideListenTogether) },
+                    )
+                )
                 val showChangelog = com.metrolist.music.LocalChangelogState.current
                 add(
                     Material3SettingsItem(
@@ -406,53 +447,6 @@ fun SettingsScreen(
                         )
                     }
                 }
-            }
-        )
-        Spacer(modifier = Modifier.height(16.dp))
-        Material3SettingsGroup(
-            title = stringResource(R.string.integrations),
-            items = buildList {
-                add(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.integration),
-                        title = { Text(stringResource(R.string.integrations)) },
-                        description = { Text("Discord, Last.fm, Spotify") },
-                        onClick = { navController.navigate("settings/integrations") },
-                    )
-                )
-                if (!hideListenTogether) {
-                    add(
-                        Material3SettingsItem(
-                            icon = painterResource(R.drawable.group_outlined),
-                            title = { Text(stringResource(R.string.listen_together)) },
-                            description = { Text(stringResource(R.string.listen_together_settings_desc)) },
-                            onClick = { navController.navigate("listen_together_from_topbar") },
-                        )
-                    )
-                }
-                add(
-                    Material3SettingsItem(
-                        icon = painterResource(R.drawable.group_outlined),
-                        title = { Text(stringResource(R.string.remove_listen_together)) },
-                        description = { Text(stringResource(R.string.remove_listen_together_desc)) },
-                        trailingContent = {
-                            Switch(
-                                checked = hideListenTogether,
-                                onCheckedChange = onHideListenTogetherChange,
-                                thumbContent = {
-                                    Icon(
-                                        painter = painterResource(
-                                            id = if (hideListenTogether) R.drawable.check else R.drawable.close,
-                                        ),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(SwitchDefaults.IconSize),
-                                    )
-                                },
-                            )
-                        },
-                        onClick = { onHideListenTogetherChange(!hideListenTogether) },
-                    )
-                )
             }
         )
         if (BuildConfig.UPDATER_AVAILABLE && latestVersionName != BuildConfig.BASE_VERSION_NAME) {

@@ -32,6 +32,7 @@ import com.metrolist.innertube.models.ArtistConjunctions
 import com.metrolist.innertube.models.YouTubeLocale
 import com.metrolist.kugou.KuGou
 import com.metrolist.lastfm.LastFM
+import com.metrolist.listenbrainz.ListenBrainz
 import com.metrolist.spotify.Spotify
 import com.metrolist.spotify.SpotifyAuth
 import com.metrolist.music.BuildConfig
@@ -341,6 +342,20 @@ class App :
                         LastFM.sessionKey = session
                     } catch (e: Exception) {
                         Timber.e("Error while loading last.fm session key. %s", e.message)
+                    }
+                }
+        }
+
+        applicationScope.launch(Dispatchers.IO) {
+            dataStore.data
+                .map { it[ListenBrainzTokenKey] to it[ListenBrainzBaseUrlKey] }
+                .distinctUntilChanged()
+                .collect { (token, baseUrl) ->
+                    try {
+                        ListenBrainz.userToken = token
+                        ListenBrainz.baseUrl = ListenBrainz.normalizeBaseUrl(baseUrl)
+                    } catch (e: Exception) {
+                        Timber.e("Error while loading ListenBrainz credentials. %s", e.message)
                     }
                 }
         }

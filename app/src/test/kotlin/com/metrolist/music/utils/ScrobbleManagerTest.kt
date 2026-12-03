@@ -68,6 +68,35 @@ class ScrobbleManagerTest {
         manager.destroy()
     }
 
+    @Test
+    fun `listenbrainz client receives now playing and scrobbles independently of lastfm`() = runBlocking {
+        val lastfmClient = FakeLastFmScrobbleClient()
+        val listenbrainzClient = FakeLastFmScrobbleClient()
+        val manager = ScrobbleManager(
+            scope = this,
+            minSongDuration = 1,
+            scrobbleDelayPercent = 0.02f,
+            scrobbleDelaySeconds = 10,
+            client = lastfmClient,
+            listenBrainzClient = listenbrainzClient,
+        ).apply {
+            enableLastFmScrobble = false
+            enableLastFmNowPlaying = false
+            enableListenBrainzScrobble = true
+            enableListenBrainzNowPlaying = true
+        }
+
+        val song = mediaMetadata(id = "lb-song", title = "Free Song")
+        manager.onSongStart(song, duration = 10_000L)
+        delay(300)
+
+        assertEquals(emptyList<FakeScrobble>(), lastfmClient.scrobbles)
+        assertEquals(listOf("Free Song"), listenbrainzClient.nowPlayingTracks)
+        assertEquals(listOf(FakeScrobble(track = "Free Song", duration = 10)), listenbrainzClient.scrobbles)
+
+        manager.destroy()
+    }
+
     private fun mediaMetadata(
         id: String,
         title: String,
@@ -81,13 +110,17 @@ class ScrobbleManagerTest {
 
     private class FakeLastFmScrobbleClient : LastFmScrobbleClient {
         val scrobbles = mutableListOf<FakeScrobble>()
+        val nowPlayingTracks = mutableListOf<String>()
 
         override suspend fun updateNowPlaying(
             artist: String,
             track: String,
             album: String?,
             duration: Int?,
-        ): Result<Unit> = Result.success(Unit)
+        ): Result<Unit> {
+            nowPlayingTracks += track
+            return Result.success(Unit)
+        }
 
         override suspend fun scrobble(
             artist: String,

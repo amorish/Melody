@@ -7,6 +7,7 @@ package com.metrolist.music.utils
 
 import androidx.media3.common.C
 import com.metrolist.lastfm.LastFM
+import com.metrolist.listenbrainz.ListenBrainz
 import com.metrolist.music.models.MediaMetadata
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -21,6 +22,7 @@ class ScrobbleManager(
     var scrobbleDelayPercent: Float = LastFM.DEFAULT_SCROBBLE_DELAY_PERCENT,
     var scrobbleDelaySeconds: Int = LastFM.DEFAULT_SCROBBLE_DELAY_SECONDS,
     private val client: LastFmScrobbleClient = LastFmScrobbleClient.Default,
+    private val listenBrainzClient: LastFmScrobbleClient = ListenBrainzScrobbleClient.Default,
 ) {
     private var scrobbleJob: Job? = null
     private var scrobbleRemainingMillis: Long = 0L
@@ -31,6 +33,10 @@ class ScrobbleManager(
     private var currentSongDuration = 0
     private var currentSongScrobbled = false
     var useNowPlaying = true
+    var enableLastFmScrobble = true
+    var enableLastFmNowPlaying = true
+    var enableListenBrainzScrobble = false
+    var enableListenBrainzNowPlaying = false
 
     fun destroy() {
         scrobbleJob?.cancel()
@@ -47,9 +53,7 @@ class ScrobbleManager(
         currentSongDuration = durationSeconds
         currentSongScrobbled = false
         startScrobbleTimer(metadata, durationSeconds, startedAt)
-        if (useNowPlaying) {
-            updateNowPlaying(metadata, durationSeconds)
-        }
+        updateNowPlaying(metadata, durationSeconds)
     }
 
     fun onSongResume(metadata: MediaMetadata) {
@@ -156,24 +160,31 @@ class ScrobbleManager(
         startedAt: Long,
         duration: Int,
     ) {
-        scope.launch {
-            val artist = metadata.artists.joinToString { it.name }
-            client.scrobble(
-                artist = artist,
-                track = metadata.title,
-                duration = duration.takeIf { it > 0 },
-                timestamp = startedAt,
-                album = metadata.album?.title,
-            ).onSuccess {
-                Timber.d("Last.fm: scrobbled \"${metadata.title}\" by $artist")
-            }.onFailure { e ->
-                if (e is LastFM.LastFmIgnoredException) {
-                    Timber.w(
-                        "Last.fm: scrobble ignored for \"${metadata.title}\" by $artist " +
-                            "(code ${e.ignoredCode}): ${e.message}"
-                    )
-                } else {
-                    Timber.w(e, "Last.fm: scrobble failed for \"${metadata.title}\" by $artist")
+        val artist = metadata.artists.joinToString { it.name }
+        val durationSec = duration.takeIf { it > 0 }
+        val activeTargets = buildList {
+            if (enableLastFmScrobble) add("Last.fm" to client)
+            if (enableListenBrainzScrobble) add("ListenBrainz" to listenBrainzClient)
+        }
+        activeTargets.forEach { (serviceName, targetClient) ->
+            scope.launch {
+                targetClient.scrobble(
+                    artist = artist,
+                    track = metadata.title,
+                    duration = durationSec,
+                    timestamp = startedAt,
+                    album = metadata.album?.title,
+                ).onSuccess {
+                    Timber.d("$serviceName: scrobbled \"${metadata.title}\" by $artist")
+                }.onFailure { e ->
+                    if (e is LastFM.LastFmIgnoredException) {
+                        Timber.w(
+                            "$serviceName: scrobble ignored for \"${metadata.title}\" by $artist " +
+                                "(code ${e.ignoredCode}): ${e.message}"
+                        )
+                    } else {
+                        Timber.w(e, "$serviceName: scrobble failed for \"${metadata.title}\" by $artist")
+                    }
                 }
             }
         }
@@ -196,20 +207,29 @@ class ScrobbleManager(
     }
 
     private fun updateNowPlaying(metadata: MediaMetadata, duration: Int) {
-        scope.launch {
-            client.updateNowPlaying(
-                artist = metadata.artists.joinToString { it.name },
-                track = metadata.title,
-                album = metadata.album?.title,
-                duration = duration.takeIf { it > 0 },
-            ).onFailure { e ->
-                if (e is LastFM.LastFmIgnoredException) {
-                    Timber.w(
-                        "Last.fm: updateNowPlaying ignored for \"${metadata.title}\" " +
-                            "(code ${e.ignoredCode}): ${e.message}"
-                    )
-                } else {
-                    Timber.w(e, "Last.fm: updateNowPlaying failed for \"${metadata.title}\"")
+        val activeTargets = buildList {
+            if (enableLastFmScrobble && enableLastFmNowPlaying && useNowPlaying) add("Last.fm" to client)
+            if (enableListenBrainzScrobble && enableListenBrainzNowPlaying) add("ListenBrainz" to listenBrainzClient)
+        }
+        if (activeTargets.isEmpty()) return
+        val artist = metadata.artists.joinToString { it.name }
+        val durationSec = duration.takeIf { it > 0 }
+        activeTargets.forEach { (serviceName, targetClient) ->
+            scope.launch {
+                targetClient.updateNowPlaying(
+                    artist = artist,
+                    track = metadata.title,
+                    album = metadata.album?.title,
+                    duration = durationSec,
+                ).onFailure { e ->
+                    if (e is LastFM.LastFmIgnoredException) {
+                        Timber.w(
+                            "$serviceName: updateNowPlaying ignored for \"${metadata.title}\" " +
+                                "(code ${e.ignoredCode}): ${e.message}"
+                        )
+                    } else {
+                        Timber.w(e, "$serviceName: updateNowPlaying failed for \"${metadata.title}\"")
+                    }
                 }
             }
         }
@@ -275,6 +295,38 @@ interface LastFmScrobbleClient {
                 duration = duration,
                 timestamp = timestamp,
                 album = album,
+            )
+    }
+}
+
+object ListenBrainzScrobbleClient {
+    val Default: LastFmScrobbleClient = object : LastFmScrobbleClient {
+        override suspend fun updateNowPlaying(
+            artist: String,
+            track: String,
+            album: String?,
+            duration: Int?,
+        ): Result<Unit> =
+            ListenBrainz.updateNowPlaying(
+                artist = artist,
+                track = track,
+                album = album,
+                duration = duration,
+            )
+
+        override suspend fun scrobble(
+            artist: String,
+            track: String,
+            timestamp: Long,
+            album: String?,
+            duration: Int?,
+        ): Result<Unit> =
+            ListenBrainz.scrobble(
+                artist = artist,
+                track = track,
+                timestamp = timestamp,
+                album = album,
+                duration = duration,
             )
     }
 }

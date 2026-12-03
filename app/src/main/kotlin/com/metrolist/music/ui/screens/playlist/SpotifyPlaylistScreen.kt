@@ -5,6 +5,7 @@
 
 package com.metrolist.music.ui.screens.playlist
 
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -90,7 +91,10 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
+import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
@@ -99,23 +103,31 @@ import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.SpotifyPlaylistSortDescendingKey
 import com.metrolist.music.constants.SpotifyPlaylistSortTypeKey
 import com.metrolist.music.constants.SpotifySortType
+import com.metrolist.music.constants.SpotifyUserIdKey
 import com.metrolist.music.constants.ThumbnailCornerRadius
 import com.metrolist.music.playback.queues.SpotifyPlaylistQueue
 import coil3.compose.AsyncImage
+import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.DraggableScrollbar
+import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.IconButton
 import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
+import com.metrolist.music.ui.component.SpotifyCircularDownloadButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
 import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.SpotifyLibrarySaveButton
 import com.metrolist.music.ui.component.SpotifyPlaylistSearchSortRow
 import com.metrolist.music.ui.component.SpotifyPlaylistSortSheet
 import com.metrolist.music.ui.component.StickyPlaylistSearchOverlay
+import com.metrolist.music.ui.component.cancelSpotifyPendingDownloads
+import com.metrolist.music.ui.component.computeSpotifyTracksDownloadState
 import com.metrolist.music.ui.component.isOfflineErrorText
 import com.metrolist.music.ui.component.rememberPullDownSearchConnection
 import com.metrolist.music.ui.component.rememberSpotifyHeaderColor
+import com.metrolist.music.ui.component.removeCompletedSpotifyDownloads
 import com.metrolist.music.ui.component.spotifyHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -132,11 +144,9 @@ import com.metrolist.music.viewmodels.SpotifyPlaylistViewModel
 import com.metrolist.spotify.SpotifyMapper
 import com.metrolist.spotify.models.SpotifyPlaylistTrack
 
-import androidx.core.net.toUri
-import androidx.media3.exoplayer.offline.DownloadRequest
-import androidx.media3.exoplayer.offline.DownloadService
-import com.metrolist.music.playback.ExoDownloadService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
@@ -161,9 +171,24 @@ fun SpotifyPlaylistScreen(
     val isRefreshing by viewModel.isRefreshing.collectAsState()
     val error by viewModel.error.collectAsState()
     val mutationError by viewModel.mutationError.collectAsState()
+    val isInLibrary by viewModel.isInLibrary.collectAsState()
+    val spotifyUserId by rememberPreference(SpotifyUserIdKey, "")
+    val isOwnedPlaylist = remember(playlist, spotifyUserId) {
+        val ownerId = playlist?.owner?.id
+        spotifyUserId.isNotBlank() && !ownerId.isNullOrBlank() && ownerId == spotifyUserId
+    }
+
+    val downloadUtil = LocalDownloadUtil.current
+    val downloads by downloadUtil.downloads.collectAsStateWithLifecycle()
+    val spotifyMatches by database.getAllSpotifyMatchesFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val spotifyToYtMap = remember(spotifyMatches) {
+        spotifyMatches.associate { it.spotifyId to it.youtubeId }
+    }
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
     val currentSpotifyId by produceState<String?>(initialValue = null, mediaMetadata?.id) {
         val ytId = mediaMetadata?.id
         value = if (ytId != null) {
@@ -315,34 +340,77 @@ fun SpotifyPlaylistScreen(
         onReveal = { isSearchBarRevealed = true },
     )
 
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var resolvingTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showRemoveDownloadDialog by remember { mutableStateOf(false) }
+
+    val playlistDownloadState = remember(tracks, resolvingTrackIds, spotifyToYtMap, downloads) {
+        computeSpotifyTracksDownloadState(tracks, resolvingTrackIds, spotifyToYtMap, downloads)
+    }
+
     val triggerDownloadAll: () -> Unit = {
-        Timber.d("SpotifyPlaylistDownload: started, ${tracks.size} tracks")
-        coroutineScope.launch {
+        downloadJob?.cancel()
+        downloadJob = coroutineScope.launch {
             var resolved = 0
             var skipped = 0
-            tracks.forEach { track ->
-                val metadata = mapper.mapToYouTube(track)
-                if (metadata == null) {
-                    skipped++
-                    Timber.w("SpotifyPlaylistDownload: SKIP '${track.name}' — no YouTube match")
-                    return@forEach
+            try {
+                tracks.forEach { track ->
+                    resolvingTrackIds = resolvingTrackIds + track.id
+                    try {
+                        val metadata = mapper.mapToYouTube(track)
+                        if (metadata == null) {
+                            skipped++
+                            return@forEach
+                        }
+                        resolved++
+                        downloadUtil.download(metadata)
+                    } finally {
+                        resolvingTrackIds = resolvingTrackIds - track.id
+                    }
                 }
-                resolved++
-                Timber.d("SpotifyPlaylistDownload: queuing '${track.name}' -> yt:${metadata.id}")
-                val downloadRequest = DownloadRequest
-                    .Builder(metadata.id, metadata.id.toUri())
-                    .setCustomCacheKey(metadata.id)
-                    .setData(metadata.title.toByteArray())
-                    .build()
-                DownloadService.sendAddDownload(
-                    context,
-                    ExoDownloadService::class.java,
-                    downloadRequest,
-                    false,
-                )
+                Timber.d("SpotifyPlaylistDownload: done — $resolved queued, $skipped skipped")
+            } catch (_: CancellationException) {
+                resolvingTrackIds = emptySet()
+            } finally {
+                resolvingTrackIds = emptySet()
             }
-            Timber.d("SpotifyPlaylistDownload: done — $resolved queued, $skipped skipped")
         }
+    }
+
+    val stopPlaylistDownload: () -> Unit = {
+        downloadJob?.cancel()
+        downloadJob = null
+        resolvingTrackIds = emptySet()
+        cancelSpotifyPendingDownloads(context, tracks, spotifyToYtMap, downloads)
+    }
+
+    if (showRemoveDownloadDialog) {
+        DefaultDialog(
+            onDismiss = { showRemoveDownloadDialog = false },
+            content = {
+                Text(
+                    text = stringResource(
+                        R.string.remove_download_playlist_confirm,
+                        playlist?.name.orEmpty(),
+                    ),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(onClick = { showRemoveDownloadDialog = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        showRemoveDownloadDialog = false
+                        removeCompletedSpotifyDownloads(context, tracks, spotifyToYtMap)
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 
     PullToRefreshBox(
@@ -394,20 +462,24 @@ fun SpotifyPlaylistScreen(
                                     showSortSheet = true
                                 },
                                 onImeSearch = { keyboardController?.hide() },
-                                trailingContent = {
-                                    androidx.compose.material3.IconButton(
-                                        onClick = { locked = !locked },
-                                        modifier = Modifier.size(36.dp),
-                                    ) {
-                                        Icon(
-                                            painter = painterResource(
-                                                if (locked) R.drawable.lock else R.drawable.lock_open,
-                                            ),
-                                            contentDescription = null,
-                                            tint = Color.White,
-                                            modifier = Modifier.size(18.dp),
-                                        )
+                                trailingContent = if (isOwnedPlaylist) {
+                                    {
+                                        androidx.compose.material3.IconButton(
+                                            onClick = { locked = !locked },
+                                            modifier = Modifier.size(36.dp),
+                                        ) {
+                                            Icon(
+                                                painter = painterResource(
+                                                    if (locked) R.drawable.lock else R.drawable.lock_open,
+                                                ),
+                                                contentDescription = null,
+                                                tint = Color.White,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
                                     }
+                                } else {
+                                    null
                                 },
                             )
                             Spacer(modifier = Modifier.height(16.dp))
@@ -464,7 +536,12 @@ fun SpotifyPlaylistScreen(
 
                     if (!isLoading && tracks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(4.dp))
+                        val isCurrentPlaylistPlaying = shuffleModeEnabled && (
+                            (queueTitle != null && queueTitle == playlist?.name) ||
+                                (currentSpotifyId != null && tracks.any { it.id == currentSpotifyId })
+                            )
                         SpotifyDetailActionRow(
+                            shuffleActive = isCurrentPlaylistPlaying,
                             onPlayClick = {
                                 playerConnection.playQueue(
                                     SpotifyPlaylistQueue(
@@ -485,17 +562,21 @@ fun SpotifyPlaylistScreen(
                                         mapper = viewModel.mapper,
                                         title = playlist?.name,
                                     ),
+                                    startShuffled = true,
                                 )
                             },
                             leadingActions = {
-                                androidx.compose.material3.IconButton(onClick = triggerDownloadAll) {
-                                    Icon(
-                                        painter = painterResource(R.drawable.arrow_downward),
-                                        contentDescription = stringResource(R.string.action_download),
-                                        tint = SpotifyColors.TextSecondary,
-                                        modifier = Modifier.size(22.dp),
-                                    )
-                                }
+                                SpotifyLibrarySaveButton(
+                                    isSaved = isOwnedPlaylist || isInLibrary,
+                                    enabled = !isOwnedPlaylist,
+                                    onClick = viewModel::toggleLibraryMembership,
+                                )
+                                SpotifyCircularDownloadButton(
+                                    downloadState = playlistDownloadState,
+                                    onDownloadClick = triggerDownloadAll,
+                                    onStopClick = stopPlaylistDownload,
+                                    onRemoveClick = { showRemoveDownloadDialog = true },
+                                )
                                 Box {
                                     androidx.compose.material3.IconButton(
                                         onClick = { showOverflowMenu = true },
@@ -511,30 +592,40 @@ fun SpotifyPlaylistScreen(
                                         expanded = showOverflowMenu,
                                         onDismissRequest = { showOverflowMenu = false },
                                     ) {
+                                        if (isOwnedPlaylist) {
+                                            DropdownMenuItem(
+                                                text = { Text(stringResource(R.string.spotify_rename_playlist)) },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        painterResource(R.drawable.edit),
+                                                        contentDescription = null,
+                                                    )
+                                                },
+                                                onClick = {
+                                                    showOverflowMenu = false
+                                                    showRenameDialog = true
+                                                },
+                                            )
+                                        }
                                         DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.spotify_rename_playlist)) },
+                                            text = { Text(stringResource(R.string.share)) },
                                             leadingIcon = {
                                                 Icon(
-                                                    painterResource(R.drawable.edit),
+                                                    painterResource(R.drawable.share),
                                                     contentDescription = null,
                                                 )
                                             },
                                             onClick = {
                                                 showOverflowMenu = false
-                                                showRenameDialog = true
-                                            },
-                                        )
-                                        DropdownMenuItem(
-                                            text = { Text(stringResource(R.string.action_download)) },
-                                            leadingIcon = {
-                                                Icon(
-                                                    painterResource(R.drawable.download),
-                                                    contentDescription = null,
-                                                )
-                                            },
-                                            onClick = {
-                                                showOverflowMenu = false
-                                                triggerDownloadAll()
+                                                val intent = Intent().apply {
+                                                    action = Intent.ACTION_SEND
+                                                    type = "text/plain"
+                                                    putExtra(
+                                                        Intent.EXTRA_TEXT,
+                                                        "https://open.spotify.com/playlist/${viewModel.playlistId}",
+                                                    )
+                                                }
+                                                context.startActivity(Intent.createChooser(intent, null))
                                             },
                                         )
                                     }
@@ -569,22 +660,16 @@ fun SpotifyPlaylistScreen(
 
             if (!isLoading && error == null && tracks.isEmpty()) {
                 item(key = "empty") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.spotify_no_tracks),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    EmptyPlaceholder(
+                        icon = R.drawable.melody_logo_mark,
+                        text = stringResource(R.string.spotify_no_tracks),
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                 }
             }
 
             val displayItems = if (query.text.isNotEmpty()) filteredItems else mutableItems.toList()
-            val reorderEnabled = sortType == SpotifySortType.ORIGINAL && !sortDescending && !locked && query.text.isEmpty()
+            val reorderEnabled = isOwnedPlaylist && sortType == SpotifySortType.ORIGINAL && !sortDescending && !locked && query.text.isEmpty()
             itemsIndexed(
                 items = displayItems,
                 key = { index, item -> item.uid ?: "item_${item.track?.id}_$index" },
@@ -634,6 +719,11 @@ fun SpotifyPlaylistScreen(
                     }
 
                     val isActive = currentSpotifyId != null && currentSpotifyId == track.id
+                    val trackDownloadState = if (track.id in resolvingTrackIds) {
+                        Download.STATE_DOWNLOADING
+                    } else {
+                        spotifyToYtMap[track.id]?.let { downloads[it]?.state }
+                    }
                     val content: @Composable () -> Unit = {
                         ListItem(
                             title = track.name,
@@ -644,6 +734,9 @@ fun SpotifyPlaylistScreen(
                                 )
                             } else {
                                 track.artists.joinToString { it.name }
+                            },
+                            badges = {
+                                com.metrolist.music.ui.component.Icon.Download(trackDownloadState)
                             },
                             isActive = isActive,
                             thumbnailContent = {
@@ -690,13 +783,17 @@ fun SpotifyPlaylistScreen(
                                                 mapper = mapper,
                                                 onDismiss = menuState::dismiss,
                                                 navController = navController,
-                                                onRemoveFromPlaylist = {
-                                                    viewModel.removeTrack(track)
-                                                    Toast.makeText(
-                                                        context,
-                                                        context.getString(R.string.spotify_track_removed),
-                                                        Toast.LENGTH_SHORT,
-                                                    ).show()
+                                                onRemoveFromPlaylist = if (isOwnedPlaylist) {
+                                                    {
+                                                        viewModel.removeTrack(track)
+                                                        Toast.makeText(
+                                                            context,
+                                                            context.getString(R.string.spotify_track_removed),
+                                                            Toast.LENGTH_SHORT,
+                                                        ).show()
+                                                    }
+                                                } else {
+                                                    null
                                                 },
                                             )
                                         }
@@ -705,7 +802,7 @@ fun SpotifyPlaylistScreen(
                         )
                     }
 
-                    if (locked || !swipeRemoveEnabled) {
+                    if (!isOwnedPlaylist || locked || !swipeRemoveEnabled) {
                         Box(modifier = Modifier.animateItem()) {
                             content()
                         }

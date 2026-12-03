@@ -281,24 +281,19 @@ fun SongMenu(
         mutableStateOf(false)
     }
 
-    var showAddToSpotifyPlaylist by rememberSaveable { mutableStateOf(false) }
-    val spotifyMapper = remember { com.metrolist.music.playback.SpotifyYouTubeMapper(database) }
-
-    AddToSpotifyPlaylistFlow(
-        showDialog = showAddToSpotifyPlaylist,
-        youtubeId = song.id,
-        title = song.song.title,
-        artist = song.artists.firstOrNull()?.name ?: "",
-        durationSec = song.song.duration,
-        spotifyUri = spotifyId?.let { "spotify:track:$it" },
-        mapper = spotifyMapper,
-        onDismiss = { showAddToSpotifyPlaylist = false },
-    )
-
     AddToPlaylistDialog(
         isVisible = showChoosePlaylistDialog,
         onGetSong = { listOf(song.id) },
         onGetSongIds = { listOf(song.id) },
+        spotifyTracks = listOf(
+            SpotifyTrackLookup(
+                spotifyUri = spotifyId?.let { "spotify:track:$it" },
+                youtubeId = song.id,
+                title = song.song.title,
+                artist = song.artists.firstOrNull()?.name ?: "",
+                durationSec = song.song.duration,
+            ),
+        ),
         onDismiss = {
             showChoosePlaylistDialog = false
         },
@@ -691,24 +686,7 @@ fun SongMenu(
                         ),
                         downloadAction,
                         detailsAction,
-                    ) + if (com.metrolist.spotify.Spotify.isAuthenticated()) {
-                        listOf(
-                            NewAction(
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.spotify),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                },
-                                text = stringResource(R.string.spotify_add_to_playlist),
-                                onClick = { showAddToSpotifyPlaylist = true }
-                            ),
-                        )
-                    } else {
-                        emptyList()
-                    },
+                    ),
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
                 columns = 3,
             )

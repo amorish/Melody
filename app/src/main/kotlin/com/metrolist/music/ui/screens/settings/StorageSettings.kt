@@ -50,6 +50,7 @@ import com.metrolist.music.LocalDatabase
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
+import com.metrolist.music.constants.DownloadOnlyWifiKey
 import com.metrolist.music.constants.EnableSongCacheKey
 import com.metrolist.music.constants.MaxImageCacheSizeKey
 import com.metrolist.music.constants.MaxSongCacheSizeKey
@@ -105,6 +106,10 @@ fun StorageSettings(
     val (preCacheOnlyWifi, onPreCacheOnlyWifiChange) = rememberPreference(
         key = PreCacheOnlyWifiKey,
         defaultValue = true
+    )
+    val (downloadOnlyWifi, onDownloadOnlyWifiChange) = rememberPreference(
+        key = DownloadOnlyWifiKey,
+        defaultValue = false
     )
 
     var clearDownloads by remember { mutableStateOf(false) }
@@ -316,6 +321,27 @@ fun StorageSettings(
                         description = {
                             Text(text = Formatter.formatShortFileSize(context, downloadCacheSize))
                         },
+                    ),
+                    Material3SettingsItem(
+                        icon = painterResource(R.drawable.download),
+                        title = { Text(stringResource(R.string.download_only_wifi)) },
+                        description = { Text(stringResource(R.string.download_only_wifi_desc)) },
+                        trailingContent = {
+                            Switch(
+                                checked = downloadOnlyWifi,
+                                onCheckedChange = onDownloadOnlyWifiChange,
+                                thumbContent = {
+                                    Icon(
+                                        painter = painterResource(
+                                            id = if (downloadOnlyWifi) R.drawable.check else R.drawable.close
+                                        ),
+                                        contentDescription = null,
+                                        modifier = Modifier.size(SwitchDefaults.IconSize)
+                                    )
+                                }
+                            )
+                        },
+                        onClick = { onDownloadOnlyWifiChange(!downloadOnlyWifi) }
                     ),
                     Material3SettingsItem(
                         icon = painterResource(R.drawable.clear_all),

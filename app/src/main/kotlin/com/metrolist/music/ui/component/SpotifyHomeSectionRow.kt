@@ -82,6 +82,7 @@ fun resolveSpotifySectionTitle(section: SpotifyHomeSection): String {
         title == "spotify_todays_biggest_hits" -> stringResource(R.string.todays_biggest_hits)
         title == "spotify_charts" -> stringResource(R.string.spotify_charts)
         title == "spotify_throwback" -> stringResource(R.string.throwback)
+        title == "spotify_wrapped_top_songs" -> stringResource(R.string.spotify_wrapped_top_songs)
         else -> title
     }
 }
@@ -115,7 +116,7 @@ fun SpotifyTrackSectionRow(
             items = uniqueTracks,
             key = { "spotify_track_${it.id}" }
         ) { track ->
-            val songItem = remember(track.id) { track.toSongItem() }
+            val songItem = remember(track) { track.toSongItem() }
             YouTubeListItem(
                 item = songItem,
                 isActive = false,
@@ -151,7 +152,7 @@ fun SpotifyArtistSectionRow(
             items = uniqueArtists,
             key = { "spotify_artist_${it.id}" }
         ) { artist ->
-            val thumbnail = remember(artist.id) {
+            val thumbnail = remember(artist) {
                 artist.images.firstOrNull { it.width in 200..400 }?.url
                     ?: artist.images.firstOrNull()?.url
             }
@@ -208,7 +209,7 @@ fun SpotifyAlbumSectionRow(
             items = uniqueAlbums,
             key = { "spotify_album_${it.id}" }
         ) { album ->
-            val albumItem = remember(album.id) { album.toAlbumItem() }
+            val albumItem = remember(album) { album.toAlbumItem() }
             YouTubeGridItem(
                 item = albumItem,
                 isActive = false,
@@ -244,7 +245,7 @@ fun SpotifyPlaylistSectionRow(
             items = uniquePlaylists,
             key = { "spotify_playlist_${it.id}" }
         ) { playlist ->
-            val playlistItem = remember(playlist.id) { playlist.toPlaylistItem() }
+            val playlistItem = remember(playlist) { playlist.toPlaylistItem() }
             YouTubeGridItem(
                 item = playlistItem,
                 isActive = false,

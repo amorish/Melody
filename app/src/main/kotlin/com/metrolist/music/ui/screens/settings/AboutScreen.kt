@@ -51,6 +51,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
@@ -339,18 +340,25 @@ fun AboutScreen(
                     Box(
                         modifier = Modifier
                             .size(80.dp)
-                            .clip(CircleShape)
-                            .background(SpotifyColors.Green),
+                            .clip(RoundedCornerShape(22.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    colors = listOf(
+                                        Color(0xFF383838),
+                                        Color(0xFF0E0E0E),
+                                    ),
+                                ),
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         androidx.compose.foundation.Image(
-                            painter = painterResource(R.drawable.small_icon),
+                            painter = painterResource(R.drawable.melody_logo_mark),
                             contentDescription = stringResource(R.string.metrolist),
                             colorFilter = ColorFilter.tint(
-                                color = Color.Black,
+                                color = Color.White,
                                 blendMode = BlendMode.SrcIn,
                             ),
-                            modifier = Modifier.size(40.dp)
+                            modifier = Modifier.size(46.dp)
                         )
                     }
             
@@ -544,15 +552,6 @@ fun AboutScreen(
                 }
             }
     
-            Spacer(Modifier.height(32.dp))
-            
-            Text(
-                text = stringResource(R.string.stands_with_palestine),
-                style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            
             Spacer(Modifier.height(40.dp))
         }
 

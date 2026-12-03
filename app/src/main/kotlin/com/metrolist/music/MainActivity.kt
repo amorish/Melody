@@ -24,7 +24,11 @@ import androidx.fragment.app.FragmentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -95,6 +99,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -1251,13 +1256,36 @@ class MainActivity : FragmentActivity() {
                                                     }
                                                 }
                                                 Screens.Home.route -> {
+                                                    var shuffleSpinStep by remember { mutableIntStateOf(0) }
+                                                    val isRandomizing by homeViewModel.isRandomizing.collectAsStateWithLifecycle()
+                                                    val diceRotation by animateFloatAsState(
+                                                        targetValue = shuffleSpinStep * 360f,
+                                                        animationSpec = tween(
+                                                            durationMillis = 420,
+                                                            easing = FastOutSlowInEasing,
+                                                        ),
+                                                        label = "homeShuffleDiceRotation",
+                                                    )
+                                                    val pillScale by animateFloatAsState(
+                                                        targetValue = if (isRandomizing) 0.94f else 1f,
+                                                        animationSpec = spring(
+                                                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                                                            stiffness = Spring.StiffnessMedium,
+                                                        ),
+                                                        label = "homeShufflePillScale",
+                                                    )
                                                     Surface(
                                                         shape = CircleShape,
                                                         color = SpotifyColors.SurfaceElevated,
                                                         modifier = Modifier
                                                             .padding(end = 12.dp)
+                                                            .graphicsLayer {
+                                                                scaleX = pillScale
+                                                                scaleY = pillScale
+                                                            }
                                                             .clip(CircleShape)
                                                             .clickable {
+                                                                shuffleSpinStep++
                                                                 homeViewModel.shuffleHome(activePlayerConnection)
                                                             },
                                                     ) {
@@ -1269,8 +1297,12 @@ class MainActivity : FragmentActivity() {
                                                             Icon(
                                                                 painter = painterResource(R.drawable.dice),
                                                                 contentDescription = null,
-                                                                tint = Color.White,
-                                                                modifier = Modifier.size(16.dp),
+                                                                tint = if (isRandomizing) SpotifyColors.Green else Color.White,
+                                                                modifier = Modifier
+                                                                    .size(16.dp)
+                                                                    .graphicsLayer {
+                                                                        rotationZ = diceRotation
+                                                                    },
                                                             )
                                                             Text(
                                                                 text = stringResource(R.string.shuffle),

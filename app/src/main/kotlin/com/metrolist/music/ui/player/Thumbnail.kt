@@ -123,7 +123,7 @@ data class MediaItemsData(
  * This function is marked as @Stable to indicate it produces stable results.
  * In landscape mode, uses the smaller dimension (height) to ensure square thumbnail fits.
  */
-private val PortraitThumbnailHorizontalPadding = 20.dp
+private val PortraitThumbnailHorizontalPadding = 24.dp
 
 @Stable
 private fun calculateThumbnailDimensions(
@@ -373,6 +373,7 @@ fun Thumbnail(
             ) {
                 // Spotify Now Playing header - hide in landscape mode
                 if (!isLandscape) {
+                    Spacer(modifier = Modifier.height(6.dp))
                     ThumbnailHeader(
                         queueTitle = queueTitle,
                         albumTitle = mediaMetadata?.album?.title,
@@ -381,7 +382,7 @@ fun Thumbnail(
                         onMoreClick = onMoreClick,
                         onPlayingFromClick = onPlayingFromClick,
                     )
-                    Spacer(modifier = Modifier.height(8.dp))
+                    Spacer(modifier = Modifier.height(12.dp))
                 }
                 
                 // Thumbnail content

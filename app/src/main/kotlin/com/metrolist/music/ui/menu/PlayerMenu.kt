@@ -175,9 +175,6 @@ fun PlayerMenu(
         mutableStateOf(false)
     }
 
-    var showAddToSpotifyPlaylist by rememberSaveable { mutableStateOf(false) }
-    val spotifyMapper = remember { SpotifyYouTubeMapper(database) }
-
     val resolvedSpotifyMatch by produceState<com.metrolist.music.db.entities.SpotifyMatchEntity?>(
         initialValue = null,
         mediaMetadata.id,
@@ -186,17 +183,6 @@ fun PlayerMenu(
             value = database.getSpotifyMatchByYouTubeId(mediaMetadata.id)
         }
     }
-
-    AddToSpotifyPlaylistFlow(
-        showDialog = showAddToSpotifyPlaylist,
-        youtubeId = mediaMetadata.id,
-        title = mediaMetadata.title,
-        artist = mediaMetadata.artists.firstOrNull()?.name ?: "",
-        durationSec = mediaMetadata.duration,
-        spotifyUri = resolvedSpotifyMatch?.spotifyId?.let { "spotify:track:$it" },
-        mapper = spotifyMapper,
-        onDismiss = { showAddToSpotifyPlaylist = false },
-    )
 
     if (showQobuzMatchDialog) {
         com.metrolist.music.ui.dialog.QobuzMatchOverrideDialog(
@@ -261,6 +247,15 @@ fun PlayerMenu(
             listOf(mediaMetadata.id)
         },
         onGetSongIds = { listOf(mediaMetadata.id) },
+        spotifyTracks = listOf(
+            SpotifyTrackLookup(
+                spotifyUri = resolvedSpotifyMatch?.spotifyId?.let { "spotify:track:$it" },
+                youtubeId = mediaMetadata.id,
+                title = mediaMetadata.title,
+                artist = mediaMetadata.artists.firstOrNull()?.name ?: "",
+                durationSec = mediaMetadata.duration,
+            ),
+        ),
         onDismiss = {
             showChoosePlaylistDialog = false
         },
@@ -531,24 +526,7 @@ fun PlayerMenu(
                         ),
                         downloadAction,
                         detailsAction,
-                    ) + if (com.metrolist.spotify.Spotify.isAuthenticated()) {
-                        listOf(
-                            NewAction(
-                                icon = {
-                                    Icon(
-                                        painter = painterResource(R.drawable.spotify),
-                                        contentDescription = null,
-                                        modifier = Modifier.size(28.dp),
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                },
-                                text = stringResource(R.string.spotify_add_to_playlist),
-                                onClick = { showAddToSpotifyPlaylist = true },
-                            ),
-                        )
-                    } else {
-                        emptyList()
-                    },
+                    ),
                 columns = if (isListenTogetherGuest) 2 else 3,
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 16.dp),
             )

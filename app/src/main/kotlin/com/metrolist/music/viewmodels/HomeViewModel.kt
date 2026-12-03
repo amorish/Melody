@@ -65,6 +65,7 @@ import com.metrolist.music.models.toMediaMetadata
 import com.metrolist.music.playback.PlayerConnection
 import com.metrolist.music.playback.SpotifyYouTubeMapper
 import com.metrolist.music.playback.queues.ListQueue
+import com.metrolist.music.playback.queues.SpotifyPlaylistQueue
 import com.metrolist.music.playback.queues.SpotifyQueue
 import com.metrolist.music.playback.queues.YouTubeQueue
 import com.metrolist.music.extensions.toMediaItem
@@ -727,23 +728,46 @@ class HomeViewModel @Inject constructor(
         var anyRemoteSuccess = false
 
         try {
-            val (profileTracks, profileArtists, likedResult, newReleasesResult, homeResult) = coroutineScope {
+            val (profileTracks, profileArtists, likedResult, newReleasesResult, homeResult, userPlaylists) = coroutineScope {
                 val topTracksDeferred = async { SpotifyProfileCache.getTopTracks(context, database, limit = 25) }
                 val topArtistsDeferred = async { SpotifyProfileCache.getTopArtists(context, database, limit = 10) }
                 val likedDeferred = async { Spotify.likedSongs(limit = 25) }
                 val newReleasesDeferred = async { Spotify.newReleases(limit = 20) }
                 val homeDeferred = async { Spotify.home(sectionItemsLimit = 10) }
+                val myPlaylistsDeferred = async {
+                    buildList {
+                        var offset = 0
+                        while (offset < 150) {
+                            val page = Spotify.myPlaylists(limit = 50, offset = offset).getOrNull() ?: break
+                            addAll(page.items)
+                            if (page.items.size < 50 || offset + page.items.size >= page.total) break
+                            offset += 50
+                        }
+                    }.distinctBy { it.id }
+                }
                 SpotifyHomeFetchBundle(
                     topTracks = topTracksDeferred.await(),
                     topArtists = topArtistsDeferred.await(),
                     likedTracks = likedDeferred.await().getOrNull()?.items.orEmpty().map { it.track },
                     newReleases = newReleasesDeferred.await(),
                     home = homeDeferred.await(),
+                    userPlaylists = myPlaylistsDeferred.await(),
                 )
             }
 
-            val topTracks = (if (hideExplicit) profileTracks.filter { !it.explicit } else profileTracks)
+            val likedArtById = likedResult
+                .filter { !it.album?.images.isNullOrEmpty() }
+                .associate { it.id to it.album }
+
+            val rawTopTracks = (if (hideExplicit) profileTracks.filter { !it.explicit } else profileTracks)
                 .distinctBy { it.id }
+            val topTracks = rawTopTracks.map { track ->
+                if (!track.album?.images.isNullOrEmpty()) {
+                    track
+                } else {
+                    likedArtById[track.id]?.let { albumWithArt -> track.copy(album = albumWithArt) } ?: track
+                }
+            }
             if (topTracks.isNotEmpty()) {
                 sections.add(SpotifyHomeSection(
                     title = "spotify_top_tracks",
@@ -932,6 +956,91 @@ class HomeViewModel @Inject constructor(
                     playlists = throwbackPlaylists,
                 ))
             }
+
+            // Ensure Discover Weekly lives inside a grouped personalized shelf (never single in its own section)
+            val hasDiscoverWeekly = sections.any { section ->
+                section.playlists.any { it.name.contains("discover weekly", ignoreCase = true) }
+            }
+            val discoverWeeklyPlaylist = if (!hasDiscoverWeekly) {
+                userPlaylists.firstOrNull {
+                    it.name.equals("Discover Weekly", ignoreCase = true) ||
+                        it.name.contains("discover weekly", ignoreCase = true)
+                } ?: Spotify.search("Discover Weekly", types = listOf("playlist"), limit = 5)
+                    .getOrNull()
+                    ?.playlists
+                    ?.items
+                    ?.firstOrNull {
+                        it.name.equals("Discover Weekly", ignoreCase = true) &&
+                            (it.owner?.id == "spotify" || it.owner?.displayName.equals("Spotify", ignoreCase = true))
+                    }
+            } else {
+                null
+            }
+            if (discoverWeeklyPlaylist != null) {
+                anyRemoteSuccess = true
+                val madeForIdx = sections.indexOfFirst {
+                    it.type == SectionType.PLAYLISTS &&
+                        (it.title.contains("made for", ignoreCase = true) ||
+                            it.title == "spotify_made_for_you" ||
+                            it.title.contains("pick", ignoreCase = true) ||
+                            it.title.contains("mix", ignoreCase = true))
+                }
+                if (madeForIdx >= 0) {
+                    val existingSection = sections[madeForIdx]
+                    sections[madeForIdx] = existingSection.copy(
+                        playlists = (listOf(discoverWeeklyPlaylist) + existingSection.playlists).distinctBy { it.id },
+                    )
+                } else {
+                    val dailyMix = Spotify.search("Daily Mix", types = listOf("playlist"), limit = 4)
+                        .getOrNull()
+                        ?.playlists
+                        ?.items
+                        ?.filter { it.owner?.id == "spotify" || it.owner?.displayName.equals("Spotify", ignoreCase = true) }
+                        .orEmpty()
+                    val grouped = (listOf(discoverWeeklyPlaylist) + dailyMix).distinctBy { it.id }
+                    if (grouped.size >= 2) {
+                        sections.add(
+                            SpotifyHomeSection(
+                                title = "spotify_made_for_you",
+                                type = SectionType.PLAYLISTS,
+                                playlists = grouped,
+                            ),
+                        )
+                    } else if (hitsPlaylists.isNotEmpty()) {
+                        val idx = sections.indexOfFirst { it.title == "spotify_todays_biggest_hits" }
+                        if (idx >= 0) {
+                            sections[idx] = sections[idx].copy(
+                                playlists = (listOf(discoverWeeklyPlaylist) + sections[idx].playlists).distinctBy { it.id },
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Surface user's Wrapped / Your Top Songs (2026, 2025, 2024...) playlists in a section if present
+            val wrappedRegex = Regex("""(?i)\b(wrapped|your top songs(\s+of)?|top songs(\s+of)?)\b""")
+            val yearRegex = Regex("""\b(20\d{2})\b""")
+            val wrappedPlaylists = (userPlaylists + sections.flatMap { it.playlists })
+                .distinctBy { it.id }
+                .filter { pl ->
+                    val name = pl.name
+                    wrappedRegex.containsMatchIn(name) &&
+                        yearRegex.containsMatchIn(name)
+                }
+                .sortedByDescending { pl ->
+                    yearRegex.find(pl.name)?.groupValues?.getOrNull(1)?.toIntOrNull() ?: 0
+                }
+            if (wrappedPlaylists.isNotEmpty()) {
+                anyRemoteSuccess = true
+                sections.add(
+                    1.coerceAtMost(sections.size),
+                    SpotifyHomeSection(
+                        title = "spotify_wrapped_top_songs",
+                        type = SectionType.PLAYLISTS,
+                        playlists = wrappedPlaylists,
+                    ),
+                )
+            }
         } catch (e: Exception) {
             Timber.e(e, "spotifyHome: loadSpotifyHomeSections() threw ${e.javaClass.simpleName}: ${e.message}")
             reportException(e)
@@ -956,6 +1065,7 @@ class HomeViewModel @Inject constructor(
         val likedTracks: List<SpotifyTrack>,
         val newReleases: Result<NewReleasesResponse>,
         val home: Result<com.metrolist.spotify.models.SpotifyHomeFeed>,
+        val userPlaylists: List<SpotifyPlaylist> = emptyList(),
     )
 
     /**
@@ -1316,25 +1426,37 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch(Dispatchers.IO) {
             isRandomizing.value = true
             try {
-                if (useSpotifyHome.value) {
+                val prefs = context.dataStore.data.first()
+                val spotifyActive = (prefs[EnableSpotifyKey] == true) &&
+                    !prefs[SpotifyAccessTokenKey].isNullOrEmpty() &&
+                    (prefs[UseSpotifyHomeKey] != false)
+
+                if (spotifyActive) {
                     val sectionTracks = spotifyHomeSections.value
                         .orEmpty()
                         .filter { it.type == SectionType.TRACKS }
                         .flatMap { it.tracks }
-                    val candidateTracks =
-                        (sectionTracks + SpotifyProfileCache.getTopTracks(context, database, limit = 25))
-                            .distinctBy { it.id }
-                    val pickedTrack = candidateTracks.randomOrNull()
-                    if (pickedTrack != null) {
+                    val cachedTop = SpotifyProfileCache.getTopTracks(context, database, limit = 25)
+                    val likedFallback = if (sectionTracks.isEmpty() && cachedTop.isEmpty()) {
+                        Spotify.likedSongs(limit = 50).getOrNull()?.items.orEmpty().map { it.track }
+                    } else {
+                        emptyList()
+                    }
+                    val candidateTracks = (sectionTracks + cachedTop + likedFallback)
+                        .distinctBy { it.id }
+                        .shuffled()
+                    if (candidateTracks.isNotEmpty()) {
                         val mapper = SpotifyYouTubeMapper(database)
                         withContext(Dispatchers.Main) {
                             playerConnection.playQueue(
-                                SpotifyQueue(
-                                    initialTrack = pickedTrack,
+                                SpotifyPlaylistQueue(
+                                    playlistId = "home_shuffle",
+                                    initialTracks = candidateTracks,
+                                    startIndex = 0,
                                     mapper = mapper,
-                                    context = context,
-                                    database = database,
+                                    title = context.getString(com.metrolist.music.R.string.shuffle),
                                 ),
+                                startShuffled = true,
                             )
                         }
                         return@launch
@@ -1342,7 +1464,10 @@ class HomeViewModel @Inject constructor(
                 }
 
                 val ytItems = allYtItems.value.filterIsInstance<SongItem>()
-                val localSongs = (quickPicks.value.orEmpty() + keepListening.value.orEmpty().filterIsInstance<Song>())
+                val dbSongs = database.allSongs().first()
+                val localSongs = (quickPicks.value.orEmpty() +
+                    keepListening.value.orEmpty().filterIsInstance<Song>() +
+                    dbSongs)
                     .distinctBy { it.id }
 
                 val queue =
@@ -1364,7 +1489,7 @@ class HomeViewModel @Inject constructor(
                     }
                 if (queue != null) {
                     withContext(Dispatchers.Main) {
-                        playerConnection.playQueue(queue)
+                        playerConnection.playQueue(queue, startShuffled = true)
                     }
                 }
             } finally {

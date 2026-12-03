@@ -499,7 +499,7 @@ private fun NewMiniPlayer(
                         isListenTogetherGuest -> if (isMuted) R.drawable.volume_off else R.drawable.volume_up
                         playbackState == Player.STATE_ENDED -> R.drawable.replay
                         effectiveIsPlaying -> R.drawable.pause
-                        else -> R.drawable.play
+                        else -> R.drawable.ic_widget_play
                     }
                     Icon(
                         painter = painterResource(iconRes),
@@ -632,7 +632,7 @@ private fun NewMiniPlayerPlayButton(
                 isListenTogetherGuest -> if (isMuted) R.drawable.volume_off else R.drawable.volume_up
                 playbackState == Player.STATE_ENDED -> R.drawable.replay
                 effectiveIsPlaying -> R.drawable.pause
-                else -> R.drawable.play
+                else -> R.drawable.ic_widget_play
             }
             // Bright covers + white icon would wash out; flip to black there.
             val iconTint = if (coverIsLight) Color.Black else Color.White
@@ -965,7 +965,7 @@ private fun LegacyPlayPauseButton(
                         isListenTogetherGuest -> if (isMuted) R.drawable.volume_off else R.drawable.volume_up
                         playbackState == Player.STATE_ENDED -> R.drawable.replay
                         effectiveIsPlaying -> R.drawable.pause
-                        else -> R.drawable.play
+                        else -> R.drawable.ic_widget_play
                     },
                 ),
             contentDescription = null,

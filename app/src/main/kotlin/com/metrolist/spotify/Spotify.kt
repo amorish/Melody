@@ -444,13 +444,17 @@ object Spotify {
 
         val album =
             albumOverride ?: run {
-                val albumData = trackData.obj("albumOfTrack")
+                val albumData = trackData.obj("albumOfTrack") ?: trackData.obj("album")
                 val albumUri = albumData?.str("uri") ?: ""
                 val albumId = albumUri.substringAfterLast(":")
+                val albumImages = parseGqlImages(albumData?.obj("coverArt")?.arr("sources"))
+                    .ifEmpty { parseGqlImages(albumData?.obj("images")?.arr("sources")) }
+                    .ifEmpty { parseGqlPlaylistImages(albumData?.obj("images")) }
+                    .ifEmpty { parseGqlImages(trackData.obj("coverArt")?.arr("sources")) }
                 SpotifySimpleAlbum(
                     id = albumId,
                     name = albumData?.str("name") ?: "",
-                    images = parseGqlImages(albumData?.obj("coverArt")?.arr("sources")),
+                    images = albumImages,
                     uri = albumUri.ifEmpty { null },
                 )
             }
@@ -1086,6 +1090,49 @@ object Spotify {
                 variables = vars,
             )
             log("D", "removeFromLibrary: removed ${uris.size} items")
+        }
+
+    /**
+     * Checks whether the given Spotify album ID is saved in the user's library.
+     * Reuses the tracked `libraryV3` GQL operation with the `"Albums"` filter.
+     */
+    suspend fun isAlbumInLibrary(albumId: String): Result<Boolean> =
+        runCatching {
+            val targetUri = "spotify:album:$albumId"
+            var offset = 0
+            val pageSize = 50
+            while (offset < 250) {
+                val vars = buildJsonObject {
+                    putJsonArray("filters") { add("Albums") }
+                    put("order", null as String?)
+                    put("textFilter", "")
+                    putJsonArray("features") {
+                        add("LIKED_SONGS")
+                        add("YOUR_EPISODES_V2")
+                        add("PRERELEASES")
+                        add("EVENTS")
+                    }
+                    put("limit", pageSize)
+                    put("offset", offset)
+                    put("flatten", false)
+                    putJsonArray("expandedFolders") {}
+                    put("folderUri", null as String?)
+                    put("includeFoldersWhenFlattening", true)
+                }
+                val response = graphqlPost(operationName = "libraryV3", variables = vars)
+                val libraryData = response.obj("data")?.obj("me")?.obj("libraryV3") ?: break
+                val rawItems = libraryData.arr("items").orEmpty()
+                val found = rawItems.any { elem ->
+                    val wrapper = elem.jsonObject.obj("item")
+                    val uri = wrapper?.str("_uri") ?: wrapper?.obj("data")?.str("uri")
+                    uri == targetUri
+                }
+                if (found) return@runCatching true
+                val totalCount = libraryData.int("totalCount") ?: 0
+                if (rawItems.size < pageSize || offset + rawItems.size >= totalCount) break
+                offset += pageSize
+            }
+            false
         }
 
     // ── Top Tracks (REST fallback — no GQL equivalent) ──────────────────

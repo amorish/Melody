@@ -18,15 +18,22 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import com.metrolist.music.R
 
 @Composable
 fun EmptyPlaceholder(
     @DrawableRes icon: Int,
     text: String,
     modifier: Modifier = Modifier,
+    iconTint: Color = if (icon == R.drawable.melody_logo_mark) {
+        MaterialTheme.colorScheme.onBackground.copy(alpha = 0.28f)
+    } else {
+        MaterialTheme.colorScheme.onBackground
+    },
 ) {
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -38,7 +45,7 @@ fun EmptyPlaceholder(
         Image(
             painter = painterResource(icon),
             contentDescription = null,
-            colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onBackground),
+            colorFilter = ColorFilter.tint(iconTint),
             modifier = Modifier.size(64.dp),
         )
 

@@ -8,7 +8,6 @@ package com.metrolist.music.playback
 import android.util.LruCache
 import com.metrolist.innertube.YouTube
 import com.metrolist.innertube.models.SongItem
-import com.metrolist.innertube.pages.SearchSummaryPage
 import com.metrolist.music.db.MusicDatabase
 import com.metrolist.music.db.entities.SpotifyMatchEntity
 import com.metrolist.music.extensions.toMediaItem
@@ -60,14 +59,29 @@ class SpotifyYouTubeMapper(
             return@withContext buildMediaMetadata(cached.youtubeId, track, cached.title, cached.artist)
         }
 
-        // 3. YouTube search + fuzzy match
+        // 3. YouTube Songs-filter search (prefers official audio tracks over music videos) + summary fallback
         val query = SpotifyMapper.buildSearchQuery(track)
         Timber.d("Searching YouTube for Spotify track: $query")
 
-        // Anonymous search: this is a background match, not a user-initiated
-        // search, so it must not be recorded in the user's YouTube search history.
-        val searchResult = YouTube.searchSummary(query, incognito = true).getOrNull() ?: return@withContext null
-        val bestMatch = findBestMatch(track, searchResult)
+        val songFilterItems = YouTube.search(query, YouTube.SearchFilter.FILTER_SONG)
+            .getOrNull()
+            ?.items
+            ?.filterIsInstance<SongItem>()
+            .orEmpty()
+        var bestMatch = findBestMatch(track, songFilterItems)
+
+        if (bestMatch == null || bestMatch.isVideoSong) {
+            val summarySongs = YouTube.searchSummary(query, incognito = true)
+                .getOrNull()
+                ?.summaries
+                ?.flatMap { it.items }
+                ?.filterIsInstance<SongItem>()
+                .orEmpty()
+            val summaryBest = findBestMatch(track, summarySongs)
+            if (bestMatch == null || (summaryBest != null && !summaryBest.isVideoSong)) {
+                bestMatch = summaryBest ?: bestMatch
+            }
+        }
 
         if (bestMatch != null) {
             database.upsertSpotifyMatch(
@@ -143,8 +157,9 @@ class SpotifyYouTubeMapper(
 
     private fun findBestMatch(
         spotifyTrack: SpotifyTrack,
-        searchResult: SearchSummaryPage,
+        songs: List<SongItem>,
     ): MatchCandidate? {
+        if (songs.isEmpty()) return null
         val spotifyArtist = spotifyTrack.artists.firstOrNull()?.name ?: ""
 
         // Pre-compute normalization and bigrams for the Spotify side once
@@ -154,16 +169,10 @@ class SpotifyYouTubeMapper(
             durationMs = spotifyTrack.durationMs,
         )
 
-        val songs = searchResult.summaries
-            .flatMap { it.items }
-            .filterIsInstance<SongItem>()
-
         var bestCandidate: MatchCandidate? = null
-        // Ranking score = raw match score minus a penalty for non-studio variants
-        // (live/MV/karaoke/…). Kept separate from the stored `score` so the final
-        // MIN_MATCH_THRESHOLD check and DB record use the true match quality — a
-        // track that ONLY exists as a live version still resolves rather than being
-        // skipped, it's just deprioritised when a studio version is also present.
+        // Ranking score = raw match score minus penalties for video uploads and
+        // non-studio variants (live/MV/karaoke/...). Kept separate from the stored
+        // `score` so ATV official audio tracks always win over music videos.
         var bestAdjusted = Double.NEGATIVE_INFINITY
         val spotifyTitleLower = spotifyTrack.name.lowercase()
         val earlyExitThreshold = SpotifyMapper.earlyExitThreshold()
@@ -175,7 +184,8 @@ class SpotifyYouTubeMapper(
                 candidateArtist = song.artists.firstOrNull()?.name ?: "",
                 candidateDurationSec = song.duration,
             )
-            val adjusted = score - variantPenalty(spotifyTitleLower, song.title)
+            val videoPenalty = if (song.isVideoSong) VIDEO_SONG_PENALTY else 0.0
+            val adjusted = score - variantPenalty(spotifyTitleLower, song.title) - videoPenalty
 
             if (adjusted > bestAdjusted) {
                 bestAdjusted = adjusted
@@ -189,10 +199,11 @@ class SpotifyYouTubeMapper(
                     albumId = song.album?.id,
                     albumTitle = song.album?.name,
                     explicit = song.explicit,
+                    isVideoSong = song.isVideoSong,
                     score = score,
                 )
-                // Early exit: if this match is excellent, skip remaining candidates
-                if (adjusted >= earlyExitThreshold) break
+                // Early exit only for verified audio tracks with an excellent match
+                if (!song.isVideoSong && adjusted >= earlyExitThreshold) break
             }
         }
 
@@ -265,6 +276,7 @@ class SpotifyYouTubeMapper(
         val albumId: String?,
         val albumTitle: String?,
         val explicit: Boolean,
+        val isVideoSong: Boolean,
         val score: Double,
     )
 
@@ -346,13 +358,14 @@ class SpotifyYouTubeMapper(
         private const val MEM_CACHE_MAX_SIZE = 512
 
         /** Per-marker ranking penalty for non-studio variants, capped by [MAX_VARIANT_PENALTY]. */
-        private const val VARIANT_PENALTY_PER_MARKER = 0.15
-        private const val MAX_VARIANT_PENALTY = 0.30
+        private const val VARIANT_PENALTY_PER_MARKER = 0.22
+        private const val MAX_VARIANT_PENALTY = 0.45
+        private const val VIDEO_SONG_PENALTY = 0.45
 
         /** Whole-word markers that indicate a non-studio upload (live/MV/edit/etc.). */
         private val VARIANT_MARKER_REGEX = Regex(
             "\\b(live|en vivo|en directo|ao vivo|karaoke|cover|instrumental|" +
-                "sped up|spedup|slowed|nightcore|8d|music video|official video|lyric video)\\b"
+                "sped up|spedup|slowed|nightcore|8d|music video|official video|official mv|lyric video|visualizer|video oficial|video clip)\\b"
         )
 
         /**

@@ -47,6 +47,13 @@ fun IntegrationScreen(
                     onClick = { navController.navigate("settings/integrations/discord") }
                 ),
                 IntegrationCardItem(
+                    icon = painterResource(R.drawable.listenbrainz),
+                    title = { Text(stringResource(R.string.listenbrainz_integration)) },
+                    onClick = {
+                        navController.navigate("settings/integrations/listenbrainz")
+                    }
+                ),
+                IntegrationCardItem(
                     icon = painterResource(R.drawable.lastfm),
                     title = { Text(stringResource(R.string.lastfm_integration)) },
                     onClick = {

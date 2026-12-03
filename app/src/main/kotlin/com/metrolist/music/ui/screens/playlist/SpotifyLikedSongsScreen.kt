@@ -95,10 +95,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.net.toUri
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
-import androidx.media3.exoplayer.offline.DownloadRequest
-import androidx.media3.exoplayer.offline.DownloadService
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.exoplayer.offline.Download
 import androidx.navigation.NavController
 import com.metrolist.music.LocalDatabase
+import com.metrolist.music.LocalDownloadUtil
 import com.metrolist.music.LocalPlayerAwareWindowInsets
 import com.metrolist.music.LocalPlayerConnection
 import com.metrolist.music.R
@@ -107,17 +108,22 @@ import com.metrolist.music.constants.ListThumbnailSize
 import com.metrolist.music.constants.SpotifyLikedSortTypeKey
 import com.metrolist.music.constants.SpotifySortType
 import com.metrolist.music.constants.ThumbnailCornerRadius
-import com.metrolist.music.playback.ExoDownloadService
 import com.metrolist.music.playback.SpotifyYouTubeMapper
 import com.metrolist.music.playback.queues.SpotifyLikedSongsQueue
+import com.metrolist.music.ui.component.DefaultDialog
 import com.metrolist.music.ui.component.DraggableScrollbar
+import com.metrolist.music.ui.component.EmptyPlaceholder
 import com.metrolist.music.ui.component.ItemThumbnail
 import com.metrolist.music.ui.component.ListItem
 import com.metrolist.music.ui.component.LocalMenuState
 import com.metrolist.music.ui.component.SpotifyCircularBackButton
+import com.metrolist.music.ui.component.SpotifyCircularDownloadButton
 import com.metrolist.music.ui.component.SpotifyDetailActionRow
 import com.metrolist.music.ui.component.SpotifyErrorState
+import com.metrolist.music.ui.component.cancelSpotifyPendingDownloads
+import com.metrolist.music.ui.component.computeSpotifyTracksDownloadState
 import com.metrolist.music.ui.component.isOfflineErrorText
+import com.metrolist.music.ui.component.removeCompletedSpotifyDownloads
 import com.metrolist.music.ui.component.spotifyLikedHeaderGradient
 import com.metrolist.music.ui.menu.SpotifyTrackMenu
 import com.metrolist.music.ui.theme.SpotifyColors
@@ -127,10 +133,13 @@ import com.metrolist.music.utils.makeTimeString
 import com.metrolist.music.utils.rememberPreference
 import com.metrolist.music.viewmodels.SpotifyLikedSongsViewModel
 import com.metrolist.spotify.SpotifyMapper
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import timber.log.Timber
+import androidx.compose.material3.TextButton
 
 private enum class LikedSongsSortOption(val labelRes: Int) {
     TITLE(R.string.sort_by_title),
@@ -177,6 +186,15 @@ fun SpotifyLikedSongsScreen(
 
     val mediaMetadata by playerConnection.mediaMetadata.collectAsState()
     val isPlaying by playerConnection.isPlaying.collectAsState()
+    val shuffleModeEnabled by playerConnection.shuffleModeEnabled.collectAsStateWithLifecycle()
+    val queueTitle by playerConnection.queueTitle.collectAsStateWithLifecycle()
+    val downloadUtil = LocalDownloadUtil.current
+    val downloads by downloadUtil.downloads.collectAsStateWithLifecycle()
+    val spotifyMatches by database.getAllSpotifyMatchesFlow().collectAsStateWithLifecycle(initialValue = emptyList())
+    val spotifyToYtMap = remember(spotifyMatches) {
+        spotifyMatches.associate { it.spotifyId to it.youtubeId }
+    }
+    val likedSongsTitleStr = stringResource(R.string.liked_songs_title)
     val currentSpotifyId by produceState<String?>(initialValue = null, mediaMetadata?.id) {
         val ytId = mediaMetadata?.id
         value = if (ytId != null) {
@@ -199,7 +217,9 @@ fun SpotifyLikedSongsScreen(
 
     var isSearchBarRevealed by rememberSaveable { mutableStateOf(false) }
     var showSortSheet by rememberSaveable { mutableStateOf(false) }
-    var isDownloadingBatch by remember { mutableStateOf(false) }
+    var downloadJob by remember { mutableStateOf<Job?>(null) }
+    var resolvingTrackIds by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var showRemoveDownloadDialog by remember { mutableStateOf(false) }
     var query by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue())
     }
@@ -216,6 +236,32 @@ fun SpotifyLikedSongsScreen(
                 it.album?.name?.lowercase().orEmpty()
             }
         }
+    }
+
+    if (showRemoveDownloadDialog) {
+        DefaultDialog(
+            onDismiss = { showRemoveDownloadDialog = false },
+            content = {
+                Text(
+                    text = stringResource(R.string.remove_download_playlist_confirm, likedSongsTitleStr),
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = 18.dp),
+                )
+            },
+            buttons = {
+                TextButton(onClick = { showRemoveDownloadDialog = false }) {
+                    Text(text = stringResource(android.R.string.cancel))
+                }
+                TextButton(
+                    onClick = {
+                        showRemoveDownloadDialog = false
+                        removeCompletedSpotifyDownloads(context, sortedTracks, spotifyToYtMap)
+                    },
+                ) {
+                    Text(text = stringResource(android.R.string.ok))
+                }
+            },
+        )
     }
 
     val filteredTracks = remember(sortedTracks, query) {
@@ -379,8 +425,16 @@ fun SpotifyLikedSongsScreen(
 
                     if (!isLoading && tracks.isNotEmpty()) {
                         Spacer(modifier = Modifier.height(10.dp))
+                        val likedDownloadState = remember(sortedTracks, resolvingTrackIds, spotifyToYtMap, downloads) {
+                            computeSpotifyTracksDownloadState(sortedTracks, resolvingTrackIds, spotifyToYtMap, downloads)
+                        }
+                        val isLikedQueueShuffled = shuffleModeEnabled && (
+                            queueTitle == likedSongsTitleStr ||
+                                (currentSpotifyId != null && tracks.any { it.id == currentSpotifyId })
+                            )
                         SpotifyDetailActionRow(
                             fillMaxWidth = true,
+                            shuffleActive = isLikedQueueShuffled,
                             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 4.dp),
                             onPlayClick = {
                                 val queueTracks = if (query.text.isNotBlank()) filteredTracks else sortedTracks
@@ -403,74 +457,49 @@ fun SpotifyLikedSongsScreen(
                                             mapper = viewModel.mapper,
                                             tracks = queueTracks.shuffled(),
                                         ),
+                                        startShuffled = true,
                                     )
                                 }
                             },
                             leadingActions = {
-                                val borderColor = if (isDownloadingBatch) {
-                                    SpotifyColors.Green
-                                } else {
-                                    SpotifyColors.TextSecondary
-                                }
-                                Box(
-                                    contentAlignment = Alignment.Center,
-                                    modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .border(1.5.dp, borderColor, CircleShape)
-                                        .clickable(
-                                            enabled = !isDownloadingBatch && sortedTracks.isNotEmpty(),
-                                            role = Role.Button,
-                                        ) {
-                                            isDownloadingBatch = true
-                                            Timber.d("SpotifyLikedDownload: started, ${sortedTracks.size} tracks")
-                                            coroutineScope.launch {
-                                                try {
-                                                    var resolved = 0
-                                                    var skipped = 0
-                                                    sortedTracks.forEach { track ->
+                                SpotifyCircularDownloadButton(
+                                    downloadState = likedDownloadState,
+                                    onDownloadClick = {
+                                        downloadJob?.cancel()
+                                        downloadJob = coroutineScope.launch {
+                                            var resolved = 0
+                                            var skipped = 0
+                                            try {
+                                                sortedTracks.forEach { track ->
+                                                    resolvingTrackIds = resolvingTrackIds + track.id
+                                                    try {
                                                         val metadata = mapper.mapToYouTube(track)
                                                         if (metadata == null) {
                                                             skipped++
-                                                            Timber.w("SpotifyLikedDownload: SKIP '${track.name}' — no YouTube match")
                                                             return@forEach
                                                         }
                                                         resolved++
-                                                        Timber.d("SpotifyLikedDownload: queuing '${track.name}' -> yt:${metadata.id}")
-                                                        val downloadRequest = DownloadRequest
-                                                            .Builder(metadata.id, metadata.id.toUri())
-                                                            .setCustomCacheKey(metadata.id)
-                                                            .setData(metadata.title.toByteArray())
-                                                            .build()
-                                                        DownloadService.sendAddDownload(
-                                                            context,
-                                                            ExoDownloadService::class.java,
-                                                            downloadRequest,
-                                                            false,
-                                                        )
+                                                        downloadUtil.download(metadata)
+                                                    } finally {
+                                                        resolvingTrackIds = resolvingTrackIds - track.id
                                                     }
-                                                    Timber.d("SpotifyLikedDownload: done — $resolved queued, $skipped skipped")
-                                                } finally {
-                                                    isDownloadingBatch = false
                                                 }
+                                                Timber.d("SpotifyLikedDownload: done — $resolved queued, $skipped skipped")
+                                            } catch (_: CancellationException) {
+                                                resolvingTrackIds = emptySet()
+                                            } finally {
+                                                resolvingTrackIds = emptySet()
                                             }
-                                        },
-                                ) {
-                                    if (isDownloadingBatch) {
-                                        CircularProgressIndicator(
-                                            modifier = Modifier.size(16.dp),
-                                            strokeWidth = 2.dp,
-                                            color = SpotifyColors.Green,
-                                        )
-                                    } else {
-                                        Icon(
-                                            painter = painterResource(R.drawable.arrow_downward),
-                                            contentDescription = stringResource(R.string.download),
-                                            tint = SpotifyColors.TextSecondary,
-                                            modifier = Modifier.size(18.dp),
-                                        )
-                                    }
-                                }
+                                        }
+                                    },
+                                    onStopClick = {
+                                        downloadJob?.cancel()
+                                        downloadJob = null
+                                        resolvingTrackIds = emptySet()
+                                        cancelSpotifyPendingDownloads(context, sortedTracks, spotifyToYtMap, downloads)
+                                    },
+                                    onRemoveClick = { showRemoveDownloadDialog = true },
+                                )
                             },
                         )
                     }
@@ -501,17 +530,11 @@ fun SpotifyLikedSongsScreen(
 
             if (!isLoading && error == null && tracks.isEmpty()) {
                 item(key = "empty") {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(32.dp),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Text(
-                            text = stringResource(R.string.spotify_no_tracks),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+                    EmptyPlaceholder(
+                        icon = R.drawable.melody_logo_mark,
+                        text = stringResource(R.string.spotify_no_tracks),
+                        modifier = Modifier.padding(top = 24.dp),
+                    )
                 }
             }
 
@@ -544,6 +567,11 @@ fun SpotifyLikedSongsScreen(
                 }
 
                 val isActive = currentSpotifyId != null && currentSpotifyId == track.id
+                val trackDownloadState = if (track.id in resolvingTrackIds) {
+                    Download.STATE_DOWNLOADING
+                } else {
+                    spotifyToYtMap[track.id]?.let { downloads[it]?.state }
+                }
                 val openTrackMenu = {
                     menuState.show {
                         SpotifyTrackMenu(
@@ -564,6 +592,9 @@ fun SpotifyLikedSongsScreen(
                         )
                     } else {
                         track.artists.joinToString { it.name }
+                    },
+                    badges = {
+                        com.metrolist.music.ui.component.Icon.Download(trackDownloadState)
                     },
                     isActive = isActive,
                     thumbnailContent = {
